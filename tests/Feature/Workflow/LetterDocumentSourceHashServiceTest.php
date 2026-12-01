@@ -92,7 +92,7 @@ class LetterDocumentSourceHashServiceTest extends TestCase
         ]);
 
         $this->assertSame(SuratTugasApplication::LETTER_TYPE, $payload['letter_type']);
-        $this->assertSame('surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-370x156-tight', $payload['rendered']['profile']);
+        $this->assertSame('surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-200x105-tight', $payload['rendered']['profile']);
         $this->assertSame('ST/001/2026', $payload['application']['nomor_surat_tugas']);
         $this->assertSame('PT Surat Tugas', $payload['application']['nama_perusahaan']);
         $this->assertSame('Kerja Praktik', $payload['application']['kegiatan']);
@@ -246,7 +246,7 @@ class LetterDocumentSourceHashServiceTest extends TestCase
         $this->assertSame('Ketua Departemen', $payload['rendered']['jabatan_kadep']);
         $this->assertSame('Teknik Elektro dan Informatika', $payload['rendered']['departemen']);
         $this->assertSame('Ketua Departemen Teknik Elektro dan Informatika', $payload['rendered']['jabatan_unit_kadep']);
-        $this->assertSame('beasiswa-signature-layout-v5-nomor-surat-rekomendasi-alias-pasfoto-normalized-600x800-q90-signature-footprint-v1-ttd-370x156-tight', $payload['rendered']['profile']);
+        $this->assertSame('beasiswa-signature-layout-v5-nomor-surat-rekomendasi-alias-pasfoto-normalized-600x800-q90-signature-footprint-v1-ttd-200x105-tight', $payload['rendered']['profile']);
         $this->assertSame('001/SPB/2026', $payload['application']['nomor_surat']);
         $this->assertStringNotContainsString('Ketua Departemen Departemen', $payload['rendered']['jabatan_unit_kadep']);
     }
@@ -430,7 +430,7 @@ class LetterDocumentSourceHashServiceTest extends TestCase
             ['tanggal_surat' => '2026-05-21'],
         );
 
-        $this->assertSame('ska-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight', $payload['rendered']['profile']);
+        $this->assertSame('ska-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight', $payload['rendered']['profile']);
         $this->assertSame('AKT/001/2026', $payload['application']['nomor_surat']);
         $this->assertSame('Semester Genap Tahun Akademik 2025/2026', $payload['rendered']['periode_akademik']);
         $this->assertSame('Sekolah Vokasi', $payload['rendered']['fakultas']);
@@ -670,7 +670,7 @@ class LetterDocumentSourceHashServiceTest extends TestCase
             ],
         );
 
-        $this->assertSame('pln-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight', $payload['rendered']['profile']);
+        $this->assertSame('pln-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight', $payload['rendered']['profile']);
         $this->assertSame('PLN/001/2026', $payload['application']['nomor_surat']);
         $this->assertSame('X1234567', $payload['application']['no_paspor']);
         $this->assertSame('21 Mei 2026', $payload['rendered']['tanggal_surat']);
@@ -956,7 +956,7 @@ class LetterDocumentSourceHashServiceTest extends TestCase
         ]);
 
         $this->assertSame(SuratPengantarMagangApplication::LETTER_TYPE, $payload['letter_type']);
-        $this->assertSame('magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight', $payload['rendered']['profile']);
+        $this->assertSame('magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight', $payload['rendered']['profile']);
         $this->assertSame('MAG/PENGANTAR/001/2026', $payload['application']['nomor_surat_pengantar']);
         // S1 (Magang standalone): nomor_surat_tugas is no longer part of the Magang
         // canonical payload (Surat Tugas is a separate letter).

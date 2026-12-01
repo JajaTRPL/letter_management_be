@@ -38,7 +38,7 @@ class SignatureFootprintNormalizer
 
     /**
      * Kadep signature (regular and stamped): canvas with the same 19:8 shape
-     * as the template image box (370x156; FloatingImageTemplateProcessor::
+     * as the template image box (200x105, a bit larger than the student's 150x80; FloatingImageTemplateProcessor::
      * setSignatureImageValue() drops the blank lines around it so the letter
      * does not grow). 'tight' shrinks the canvas to the scaled ink plus the
      * margin, so a wide stamp + signature does not carry empty space above

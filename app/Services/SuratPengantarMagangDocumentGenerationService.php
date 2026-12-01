@@ -24,8 +24,8 @@ class SuratPengantarMagangDocumentGenerationService
     ];
 
     private const KADEP_TTD_IMAGE_DIMENSIONS = [
-        'width' => 370,
-        'height' => 156,
+        'width' => 200,
+        'height' => 105,
         'ratio' => true,
     ];
 

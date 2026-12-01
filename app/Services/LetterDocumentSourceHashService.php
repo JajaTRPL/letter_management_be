@@ -24,11 +24,11 @@ use Illuminate\Support\Facades\Storage;
  */
 class LetterDocumentSourceHashService
 {
-    private const RENDER_PROFILE = 'beasiswa-signature-layout-v5-nomor-surat-rekomendasi-alias-pasfoto-normalized-600x800-q90-signature-footprint-v1-ttd-370x156-tight';
-    private const SKA_RENDER_PROFILE = 'ska-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight';
-    private const PLN_RENDER_PROFILE = 'pln-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight';
-    private const MAGANG_RENDER_PROFILE = 'magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-370x156-tight';
-    private const SURAT_TUGAS_RENDER_PROFILE = 'surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-370x156-tight';
+    private const RENDER_PROFILE = 'beasiswa-signature-layout-v5-nomor-surat-rekomendasi-alias-pasfoto-normalized-600x800-q90-signature-footprint-v1-ttd-200x105-tight';
+    private const SKA_RENDER_PROFILE = 'ska-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight';
+    private const PLN_RENDER_PROFILE = 'pln-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight';
+    private const MAGANG_RENDER_PROFILE = 'magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight';
+    private const SURAT_TUGAS_RENDER_PROFILE = 'surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-200x105-tight';
 
     public function __construct(
         private ?AcademicSignatoryService $signatoryService = null,
