@@ -35,7 +35,7 @@ class FloatingImageTemplateProcessorTest extends TestCase
         $this->assertStringNotContainsString('${paraf}', $xml);
         $this->assertStringNotContainsString('<w:pict>', $xml, 'paraf must not stay an inline VML picture');
         $this->assertSame(1, substr_count($xml, '<wp:anchor'));
-        $this->assertStringContainsString('<wp:positionH relativeFrom="character"><wp:posOffset>0</wp:posOffset></wp:positionH>', $xml);
+        $this->assertStringContainsString('<wp:positionH relativeFrom="character"><wp:posOffset>-76200</wp:posOffset></wp:positionH>', $xml);
         // -9pt: half of the 24px (18pt) paraf above the top of the NIP line.
         $this->assertStringContainsString('<wp:positionV relativeFrom="line"><wp:posOffset>-114300</wp:posOffset></wp:positionV>', $xml);
         $this->assertStringContainsString('<wp:wrapNone/>', $xml);

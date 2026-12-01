@@ -31,7 +31,8 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
      * Same arguments as setImageValue() for a single placeholder, plus the
      * offset of the picture relative to where the placeholder was:
      * horizontally from that character, vertically from the top of its line
-     * (negative = up).
+     * (negative = up). The default left offset pulls the paraf back over
+     * the transparent left margin of its canvas, so it sits right after the NIP.
      *
      * @param mixed $replace see TemplateProcessor::setImageValue()
      */
@@ -39,7 +40,7 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
         string $search,
         mixed $replace,
         float $offsetTopPt = -9.0,
-        float $offsetLeftPt = 0.0,
+        float $offsetLeftPt = -6.0,
     ): void {
         $macro = static::ensureMacroCompleted($search);
 
