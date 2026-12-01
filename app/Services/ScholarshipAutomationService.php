@@ -23,8 +23,8 @@ class ScholarshipAutomationService
     ];
 
     private const KADEP_TTD_IMAGE_DIMENSIONS = [
-        'width' => 190,
-        'height' => 80,
+        'width' => 370,
+        'height' => 156,
         'ratio' => true,
     ];
 
@@ -447,9 +447,14 @@ class ScholarshipAutomationService
                 }
 
                 try {
-                    $templateProcessor->setImageValue($placeholder, array_merge([
+                    $signature = array_merge([
                         'path' => $kadepSignaturePath,
-                    ], self::KADEP_TTD_IMAGE_DIMENSIONS));
+                    ], self::KADEP_TTD_IMAGE_DIMENSIONS);
+                    if ($templateProcessor instanceof FloatingImageTemplateProcessor) {
+                        $templateProcessor->setSignatureImageValue($placeholder, $signature);
+                    } else {
+                        $templateProcessor->setImageValue($placeholder, $signature);
+                    }
                 } catch (\Throwable $exception) {
                     Log::warning("Unable to insert scholarship image placeholder {$placeholder}: " . $exception->getMessage());
                     $templateProcessor->setValue($placeholder, '(Tanda tangan belum tersedia)');

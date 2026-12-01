@@ -38,15 +38,18 @@ class SignatureFootprintNormalizer
 
     /**
      * Kadep signature (regular and stamped): canvas with the same 19:8 shape
-     * as the template image box (190x80; the height is kept from the old
-     * 150x80 box so the paraf on the NIP line never gets pushed to a second
-     * page); the ink fills it up to a small margin.
+     * as the template image box (370x156; FloatingImageTemplateProcessor::
+     * setSignatureImageValue() drops the blank lines around it so the letter
+     * does not grow). 'tight' shrinks the canvas to the scaled ink plus the
+     * margin, so a wide stamp + signature does not carry empty space above
+     * and below it (which showed up as a gap before the Kadep name).
      */
     public const KADEP_SIGNATURE = [
         'name' => 'kadep-signature',
         'canvas' => [950, 400],
         'ink_box' => [920, 380],
         'center' => [475.0, 200.0],
+        'tight' => true,
     ];
 
     private const ALPHA_EMPTY_THRESHOLD = 120; // GD alpha: 0 opaque .. 127 transparent
@@ -168,6 +171,15 @@ class SignatureFootprintNormalizer
                 $targetHeight = max(1, (int) round($inkHeight * $scale));
                 $targetX = (int) round($centerX - $targetWidth / 2);
                 $targetY = (int) round($centerY - $targetHeight / 2);
+
+                if (!empty($profile['tight'])) {
+                    $marginX = (int) round(($canvasWidth - $boxWidth) / 2);
+                    $marginY = (int) round(($canvasHeight - $boxHeight) / 2);
+                    $canvasWidth = $targetWidth + 2 * $marginX;
+                    $canvasHeight = $targetHeight + 2 * $marginY;
+                    $targetX = $marginX;
+                    $targetY = $marginY;
+                }
 
                 $canvas = $this->transparentCanvas($canvasWidth, $canvasHeight);
                 try {

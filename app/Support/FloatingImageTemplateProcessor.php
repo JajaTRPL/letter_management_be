@@ -87,6 +87,118 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
     }
 
     /**
+     * Inserts the Kadep signature inline, after dropping the empty paragraph
+     * directly above and up to two directly below its placeholder.
+     *
+     * The templates surround the signature placeholder with blank lines that
+     * were sized for a smaller picture; with the larger signature they only
+     * add a gap between the jabatan and the name. Removing them here (only
+     * when a signature is actually printed) keeps the templates untouched,
+     * so drafts without a signature still reserve the same space.
+     *
+     * @param mixed $replace see TemplateProcessor::setImageValue()
+     */
+    public function setSignatureImageValue(string $search, mixed $replace): void
+    {
+        $macro = static::ensureMacroCompleted($search);
+        $offset = 0;
+
+        for ($guard = 0; $guard < 50; $guard++) {
+            $macroPos = strpos($this->tempDocumentMainPart, $macro, $offset);
+            if ($macroPos === false) {
+                break;
+            }
+
+            // Below: up to two spacer lines (the name should sit right under
+            // the signature). Above: one, so it does not touch the jabatan.
+            $macroPos = $this->removeBlankParagraphAfter($macroPos);
+            $macroPos = $this->removeBlankParagraphAfter($macroPos);
+            $macroPos = $this->removeBlankParagraphBefore($macroPos);
+            $offset = $macroPos + strlen($macro);
+        }
+
+        parent::setImageValue($search, $replace);
+    }
+
+    /** Returns the (unchanged) position of the macro. */
+    private function removeBlankParagraphAfter(int $macroPos): int
+    {
+        $ownEnd = strpos($this->tempDocumentMainPart, '</w:p>', $macroPos);
+        if ($ownEnd === false) {
+            return $macroPos;
+        }
+        $ownEnd += strlen('</w:p>');
+
+        if (!preg_match('/\G\s*(<w:p[ >].*?<\/w:p>)/s', $this->tempDocumentMainPart, $match, PREG_OFFSET_CAPTURE, $ownEnd)) {
+            return $macroPos;
+        }
+
+        [$paragraph, $start] = $match[1];
+        if ($this->isBlankParagraph($paragraph)) {
+            $this->tempDocumentMainPart = substr_replace($this->tempDocumentMainPart, '', $start, strlen($paragraph));
+        }
+
+        return $macroPos;
+    }
+
+    /** Returns the new position of the macro. */
+    private function removeBlankParagraphBefore(int $macroPos): int
+    {
+        $ownStart = $this->paragraphStartBefore($macroPos);
+        if ($ownStart === null) {
+            return $macroPos;
+        }
+
+        $before = rtrim(substr($this->tempDocumentMainPart, 0, $ownStart));
+        if (!str_ends_with($before, '</w:p>')) {
+            return $macroPos; // first paragraph of its cell/body
+        }
+
+        $start = $this->paragraphStartBefore(strlen($before));
+        if ($start === null) {
+            return $macroPos;
+        }
+
+        $paragraph = substr($before, $start);
+        if (!$this->isBlankParagraph($paragraph)) {
+            return $macroPos;
+        }
+
+        $this->tempDocumentMainPart = substr_replace($this->tempDocumentMainPart, '', $start, strlen($paragraph));
+
+        return $macroPos - strlen($paragraph);
+    }
+
+    private function paragraphStartBefore(int $position): ?int
+    {
+        $head = substr($this->tempDocumentMainPart, 0, $position);
+        $start = max((int) strrpos($head, '<w:p>'), (int) strrpos($head, '<w:p '));
+
+        return str_starts_with(substr($head, $start, 5), '<w:p') ? $start : null;
+    }
+
+    /**
+     * An empty spacer line: no text and nothing else that takes space or
+     * carries layout (pictures, breaks, fields, section properties).
+     */
+    private function isBlankParagraph(string $paragraph): bool
+    {
+        if (substr_count($paragraph, '<w:p>') + substr_count($paragraph, '<w:p ') !== 1) {
+            return false;
+        }
+
+        foreach (['<w:drawing', '<w:pict', '<w:object', '<w:sectPr', '<w:br', '<w:fldChar', '<w:fldSimple', '<mc:AlternateContent', '<w:txbxContent', '${'] as $marker) {
+            if (str_contains($paragraph, $marker)) {
+                return false;
+            }
+        }
+
+        preg_match_all('/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/', $paragraph, $texts);
+
+        return trim(html_entity_decode(implode('', $texts[1]), ENT_QUOTES | ENT_XML1)) === '';
+    }
+
+    /**
      * Rebuilds PhpWord's inline VML picture as an anchored DrawingML picture
      * positioned relative to its character and line, without text wrapping.
      */

@@ -23,8 +23,8 @@ class ProsesLuarNegeriDocumentGenerationService
     private const KADEP_TTD_PLACEHOLDER = 'ttd_kadep_luar_negeri';
 
     private const KADEP_TTD_IMAGE_DIMENSIONS = [
-        'width' => 190,
-        'height' => 80,
+        'width' => 370,
+        'height' => 156,
         'ratio' => true,
     ];
 
@@ -217,7 +217,7 @@ class ProsesLuarNegeriDocumentGenerationService
                 throw new RuntimeException('Dokumen PLN tidak dapat dibuat: tanda tangan Kadep belum tersedia.');
             }
 
-            $templateProcessor->setImageValue(self::KADEP_TTD_PLACEHOLDER, array_merge([
+            $templateProcessor->setSignatureImageValue(self::KADEP_TTD_PLACEHOLDER, array_merge([
                 'path' => $signaturePath,
             ], self::KADEP_TTD_IMAGE_DIMENSIONS));
         } else {

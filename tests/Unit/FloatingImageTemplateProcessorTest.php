@@ -72,6 +72,52 @@ class FloatingImageTemplateProcessorTest extends TestCase
         $this->assertCount(2, array_unique($ids[1]), 'drawing ids must be unique');
     }
 
+    public function test_signature_drops_one_blank_line_above_and_two_below(): void
+    {
+        $template = $this->makeTemplate(['Ketua Departemen', '', '', '${ttd}', '', '', '', '${nama_kadep}']);
+
+        $processor = new FloatingImageTemplateProcessor($template);
+        $processor->setSignatureImageValue('ttd', ['path' => $this->parafPath(), 'width' => 247, 'height' => 104, 'ratio' => false]);
+
+        [$xml] = $this->saveAndRead($processor);
+
+        $this->assertStringNotContainsString('${ttd}', $xml);
+        $this->assertSame(1, substr_count($xml, '<w:pict>'), 'the signature stays inline');
+        $texts = $this->paragraphTexts($xml);
+        // 8 paragraphs -> 5: one blank above and two below are gone.
+        $this->assertSame(['Ketua Departemen', '', '[img]', '', '${nama_kadep}'], array_slice($texts, 0, 5));
+
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($xml), 'document.xml must stay well-formed');
+    }
+
+    public function test_signature_keeps_neighbouring_text_lines(): void
+    {
+        $template = $this->makeTemplate(['${departemen}', '${ttd}', '${nama_kadep}']);
+
+        $processor = new FloatingImageTemplateProcessor($template);
+        $processor->setSignatureImageValue('ttd', ['path' => $this->parafPath(), 'width' => 247, 'height' => 104]);
+
+        [$xml] = $this->saveAndRead($processor);
+
+        $this->assertSame(['${departemen}', '[img]', '${nama_kadep}'], array_slice($this->paragraphTexts($xml), 0, 3));
+    }
+
+    /** @return list<string> */
+    private function paragraphTexts(string $xml): array
+    {
+        preg_match_all('/<w:p[ >].*?<\/w:p>/s', $xml, $paragraphs);
+
+        return array_map(static function (string $p): string {
+            if (str_contains($p, '<w:pict>')) {
+                return '[img]';
+            }
+            preg_match_all('/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/', $p, $t);
+
+            return implode('', $t[1]);
+        }, $paragraphs[0]);
+    }
+
     public function test_missing_placeholder_is_a_no_op(): void
     {
         $template = $this->makeTemplate(['NIP. ${nip_kadep}']);

@@ -52,16 +52,17 @@ class SignatureFootprintNormalizerTest extends TestCase
     public function test_kadep_signatures_of_different_sizes_fill_the_same_box_and_keep_a_colored_stamp(): void
     {
         $normalizer = new SignatureFootprintNormalizer();
-        [$canvasWidth, $canvasHeight] = SignatureFootprintNormalizer::KADEP_SIGNATURE['canvas'];
-
         // Small tight signature vs. big photo with a wide white margin.
         $small = $this->drawParaf(380, 200, 0, 0, 380, 200, transparent: true);
         $big = $this->drawParaf(2400, 1800, 600, 500, 1140, 600, transparent: false, jpeg: true);
 
+        // 'tight': the canvas follows the ink shape (here 19:10 -> 722x380
+        // ink + 15/10px margins), so both uploads get the same canvas too.
         $boxes = [];
         foreach ([$small, $big] as $source) {
             $output = $normalizer->kadepSignature($source);
-            $this->assertSame([$canvasWidth, $canvasHeight], array_slice(getimagesize($output), 0, 2));
+            $this->assertEqualsWithDelta(752, getimagesize($output)[0], 4);
+            $this->assertSame(400, getimagesize($output)[1]);
             $boxes[] = $this->inkBox($output);
         }
         foreach ([0, 1, 2, 3] as $i) {
@@ -77,7 +78,7 @@ class SignatureFootprintNormalizerTest extends TestCase
         imagepng($stamped, $stampedPath);
 
         $output = imagecreatefrompng($normalizer->kadepSignature($stampedPath));
-        $center = imagecolorat($output, intdiv($canvasWidth, 2), intdiv($canvasHeight, 2));
+        $center = imagecolorat($output, intdiv(imagesx($output), 2), intdiv(imagesy($output), 2));
         $this->assertSame([200, 30, 40], [($center >> 16) & 0xFF, ($center >> 8) & 0xFF, $center & 0xFF]);
         $this->assertSame(127, (imagecolorat($output, 0, 0) >> 24) & 0x7F);
     }

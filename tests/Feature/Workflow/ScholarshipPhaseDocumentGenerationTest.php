@@ -111,9 +111,12 @@ class ScholarshipPhaseDocumentGenerationTest extends TestCase
                 $this->assertSame(0, substr_count($xml, $floatingParaf), "{$phase} should not render Prodi paraf.");
                 $this->assertSame(0, substr_count($xml, '<wp:anchor'), "{$phase} should not render Prodi paraf.");
             }
+            // Inline pictures: the student's signature (150x80) plus, once
+            // signed, the two Kadep TTD positions (fitted into 370x156).
+            $this->assertSame(1, substr_count($xml, 'height:80px'), "{$phase} student signature mismatch.");
             $this->assertSame(
                 $expected['includes_kadep_signature'] ? 3 : 1,
-                substr_count($xml, 'height:80px'),
+                substr_count($xml, '<w:pict>'),
                 "{$phase} Kadep TTD position count mismatch.",
             );
             $this->assertSame($expected['media_count'], $this->mediaCount($path), "{$phase} media count mismatch.");

@@ -25,8 +25,8 @@ class SuratTugasDocumentGenerationService
     ];
 
     private const KADEP_TTD_IMAGE_DIMENSIONS = [
-        'width' => 190,
-        'height' => 80,
+        'width' => 370,
+        'height' => 156,
         'ratio' => true,
     ];
 
@@ -225,7 +225,7 @@ class SuratTugasDocumentGenerationService
 
         foreach (self::KADEP_TTD_PLACEHOLDERS as $placeholder => $flag) {
             if ($phaseFlags[$flag]) {
-                $templateProcessor->setImageValue($placeholder, array_merge([
+                $templateProcessor->setSignatureImageValue($placeholder, array_merge([
                     'path' => $signaturePath,
                 ], self::KADEP_TTD_IMAGE_DIMENSIONS));
             } else {
