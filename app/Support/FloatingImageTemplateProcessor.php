@@ -52,6 +52,8 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
                 return;
             }
 
+            $macroPos = $this->moveMacroToEndOfNipLine($macro, $macroPos);
+
             // setImageValue() leaves everything before the element holding the
             // macro untouched, so the new picture is the first one from there.
             $searchFrom = strrpos(substr($this->tempDocumentMainPart, 0, $macroPos), '<') ?: 0;
@@ -119,6 +121,73 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
         }
 
         parent::setImageValue($search, $replace);
+    }
+
+    /**
+     * The templates put the paraf placeholder on its own line under
+     * "NIP. ${nip_kadep}", pushed right with spaces, so the gap to the NIP
+     * depends on how long the NIP is. When the placeholder line holds only
+     * spaces and the line above is the NIP line, move the placeholder to the
+     * end of the NIP text (trailing spaces dropped) so the paraf sits right
+     * against the NIP. The placeholder line stays as an empty line, so the
+     * layout matches drafts printed without a paraf.
+     *
+     * Returns the new position of the macro.
+     */
+    private function moveMacroToEndOfNipLine(string $macro, int $macroPos): int
+    {
+        $ownStart = $this->paragraphStartBefore($macroPos);
+        $ownEnd = strpos($this->tempDocumentMainPart, '</w:p>', $macroPos);
+        if ($ownStart === null || $ownEnd === false) {
+            return $macroPos;
+        }
+        $ownEnd += strlen('</w:p>');
+        $own = substr($this->tempDocumentMainPart, $ownStart, $ownEnd - $ownStart);
+
+        if (substr_count($own, $macro) !== 1 || !$this->isBlankParagraph(str_replace($macro, '', $own))) {
+            return $macroPos;
+        }
+
+        $before = rtrim(substr($this->tempDocumentMainPart, 0, $ownStart));
+        if (!str_ends_with($before, '</w:p>')) {
+            return $macroPos;
+        }
+        $prevStart = $this->paragraphStartBefore(strlen($before));
+        if ($prevStart === null) {
+            return $macroPos;
+        }
+        $prev = substr($before, $prevStart);
+
+        preg_match_all('/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/', $prev, $texts, PREG_OFFSET_CAPTURE);
+        $prevText = implode('', array_column($texts[1], 0));
+        if (!preg_match('/\bNIP\b/i', $prevText)) {
+            return $macroPos;
+        }
+
+        // Last non-empty text run of the NIP line: trim it and append the macro.
+        $last = null;
+        foreach ($texts[0] as $i => $run) {
+            if (trim($texts[1][$i][0]) !== '') {
+                $last = $i;
+            }
+        }
+        if ($last === null) {
+            return $macroPos;
+        }
+        [$runText, $runOffset] = $texts[1][$last];
+        $newRunText = rtrim($runText) . $macro;
+        $newPrev = substr_replace($prev, $newRunText, $runOffset, strlen($runText));
+
+        // Empty the placeholder line (spaces and macro), keep the paragraph.
+        $newOwn = preg_replace('/(<w:t(?:\s[^>]*)?>)[^<]*(<\/w:t>)/', '$1$2', $own);
+
+        $this->tempDocumentMainPart = substr($before, 0, $prevStart)
+            . $newPrev
+            . substr($this->tempDocumentMainPart, strlen($before), $ownStart - strlen($before))
+            . $newOwn
+            . substr($this->tempDocumentMainPart, $ownEnd);
+
+        return strpos($this->tempDocumentMainPart, $macro, $prevStart);
     }
 
     /** Returns the (unchanged) position of the macro. */

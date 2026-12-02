@@ -54,6 +54,28 @@ class FloatingImageTemplateProcessorTest extends TestCase
         $this->assertTrue($dom->loadXML($xml), 'document.xml must stay well-formed');
     }
 
+    public function test_paraf_on_its_own_line_moves_to_end_of_nip_line(): void
+    {
+        // Real templates: paraf on the line below the NIP, pushed right with spaces.
+        $template = $this->makeTemplate(['${nama_kadep}', 'NIP. ${nip_kadep} ', '                                  ${paraf}', 'Tembusan :']);
+
+        $processor = new FloatingImageTemplateProcessor($template);
+        $processor->setValue('nip_kadep', '197501012005011003');
+        $processor->setFloatingImageValue('paraf', ['path' => $this->parafPath(), 'width' => 80, 'height' => 24, 'ratio' => false]);
+
+        [$xml] = $this->saveAndRead($processor);
+
+        $this->assertSame(1, substr_count($xml, '<wp:anchor'));
+        // Right after the NIP digits: no trailing space, no spaces line in between.
+        $this->assertMatchesRegularExpression('#NIP\. 197501012005011003</w:t>(?:(?!</w:p>).)*<wp:anchor#s', $xml);
+        // The old placeholder line stays, but empty.
+        $texts = $this->paragraphTexts($xml);
+        $this->assertSame(['${nama_kadep}', 'NIP. 197501012005011003', '', 'Tembusan :'], array_slice($texts, 0, 4));
+
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($xml), 'document.xml must stay well-formed');
+    }
+
     public function test_every_occurrence_is_floated_and_other_images_stay_inline(): void
     {
         $template = $this->makeTemplate(['${ttd}', 'NIP. 1 ${paraf}', 'NIP. 2 ${paraf}']);
