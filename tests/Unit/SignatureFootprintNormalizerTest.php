@@ -49,6 +49,20 @@ class SignatureFootprintNormalizerTest extends TestCase
         $this->assertEqualsWithDelta(SignatureFootprintNormalizer::PARAF['ink_box'][0], $boxes[0][2] - $boxes[0][0] + 1, 4);
     }
 
+    public function test_narrow_paraf_starts_at_the_left_of_the_ink_box(): void
+    {
+        // A single tall stroke: scaled to the box height it is much narrower
+        // than the box. It must not be centered (that left a gap after the NIP).
+        $output = (new SignatureFootprintNormalizer())->paraf(
+            $this->drawParaf(100, 400, 40, 20, 20, 360, transparent: true),
+        );
+
+        $box = $this->inkBox($output);
+        $boxLeft = SignatureFootprintNormalizer::PARAF['center'][0] - SignatureFootprintNormalizer::PARAF['ink_box'][0] / 2;
+        $this->assertEqualsWithDelta($boxLeft, $box[0], 2);
+        $this->assertLessThan(60, $box[2] - $box[0]);
+    }
+
     public function test_kadep_signatures_of_different_sizes_fill_the_same_box_and_keep_a_colored_stamp(): void
     {
         $normalizer = new SignatureFootprintNormalizer();

@@ -27,13 +27,17 @@ class SignatureFootprintNormalizer
 
     /**
      * Paraf: canvas and ink box measured from resources/system/paraf.png, so an
-     * uploaded paraf sits exactly where the reference paraf did.
+     * uploaded paraf sits exactly where the reference paraf did. 'align_left'
+     * starts the ink at the left edge of the ink box instead of centering it,
+     * so a narrow paraf (a single tall stroke) does not carry empty space on
+     * its left, which showed up as a gap after the NIP.
      */
     public const PARAF = [
         'name' => 'paraf',
         'canvas' => [750, 440],
         'ink_box' => [458, 403],
         'center' => [371.5, 220.0],
+        'align_left' => true,
     ];
 
     /**
@@ -171,6 +175,10 @@ class SignatureFootprintNormalizer
                 $targetHeight = max(1, (int) round($inkHeight * $scale));
                 $targetX = (int) round($centerX - $targetWidth / 2);
                 $targetY = (int) round($centerY - $targetHeight / 2);
+
+                if (!empty($profile['align_left'])) {
+                    $targetX = (int) round($centerX - $boxWidth / 2);
+                }
 
                 if (!empty($profile['tight'])) {
                     $marginX = (int) round(($canvasWidth - $boxWidth) / 2);
