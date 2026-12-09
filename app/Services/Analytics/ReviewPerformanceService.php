@@ -184,7 +184,7 @@ final class ReviewPerformanceService
             $previous = $collector->collect($previousWindow->start, $previousWindow->end)
                 ->filter(fn (ReviewDurationSample $s) => $scope->matches($s));
 
-            $waiting = $collector->waitingNow($policy['overdue_minutes'])[$scope->stage]
+            $waiting = $collector->waitingNow($policy['overdue_minutes'], null, $scope)[$scope->stage]
                 ?? ['count' => 0, 'over_overdue_count' => 0];
 
             return [

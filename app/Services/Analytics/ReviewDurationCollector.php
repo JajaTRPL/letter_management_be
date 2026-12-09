@@ -49,7 +49,11 @@ interface ReviewDurationCollector
      * threshold. This is the actionable half: an average is history, a queue is
      * something a reviewer can still do something about today.
      *
+     * When $only is given and narrowed to a unit, files outside that unit are
+     * not counted — a reviewer's self-view must count the same files their
+     * queue shows, otherwise "1 pengajuan menunggu" appears over an empty queue.
+     *
      * @return array<string, array{count:int, over_overdue_count:int}>
      */
-    public function waitingNow(int $overdueMinutes, ?Carbon $now = null): array;
+    public function waitingNow(int $overdueMinutes, ?Carbon $now = null, ?ReviewScope $only = null): array;
 }

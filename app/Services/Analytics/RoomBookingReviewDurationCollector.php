@@ -114,7 +114,7 @@ final class RoomBookingReviewDurationCollector implements ReviewDurationCollecto
             ->values();
     }
 
-    public function waitingNow(int $overdueMinutes, ?Carbon $now = null): array
+    public function waitingNow(int $overdueMinutes, ?Carbon $now = null, ?ReviewScope $only = null): array
     {
         $now = ($now ?? Carbon::now(config('app.timezone')))->copy();
         $waiting = [];
@@ -131,6 +131,12 @@ final class RoomBookingReviewDurationCollector implements ReviewDurationCollecto
 
         foreach ($bookings as $booking) {
             $stage = Stage::stageKeyFor($booking->room);
+            if ($only?->isNarrowed() && $only->stage === $stage) {
+                $labId = $booking->room?->owning_laboratory_id;
+                if ($labId === null || (int) $labId !== $only->unitId) {
+                    continue;
+                }
+            }
             $waiting[$stage]['count']++;
 
             $since = $waitingSince[$booking->id] ?? $booking->created_at;

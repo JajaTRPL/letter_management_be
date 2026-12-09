@@ -89,7 +89,7 @@ final class LetterReviewDurationCollector implements ReviewDurationCollector
         return $samples->values();
     }
 
-    public function waitingNow(int $overdueMinutes, ?Carbon $now = null): array
+    public function waitingNow(int $overdueMinutes, ?Carbon $now = null, ?ReviewScope $only = null): array
     {
         $now = ($now ?? Carbon::now(config('app.timezone')))->copy();
         $waiting = [];
@@ -107,6 +107,10 @@ final class LetterReviewDurationCollector implements ReviewDurationCollector
                 $status = (string) $application->getAttribute('status');
                 $stage = Stage::stageKeyFor($status);
                 if (! $stage) {
+                    continue;
+                }
+                if ($only?->isNarrowed() && $only->stage === $stage
+                    && $this->unitIdFor($this->unitDimensionFor($stage), $application) !== $only->unitId) {
                     continue;
                 }
                 $waiting[$stage]['count']++;

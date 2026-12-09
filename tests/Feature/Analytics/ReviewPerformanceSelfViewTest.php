@@ -60,6 +60,34 @@ class ReviewPerformanceSelfViewTest extends TestCase
         $this->assertStringNotContainsString('Program Studi Lain', json_encode($data));
     }
 
+    public function test_waiting_now_counts_only_files_from_the_reviewers_own_program(): void
+    {
+        // Regression: a Sekprodi saw "1 pengajuan menunggu pemeriksaan Anda" while
+        // their queue was empty, because the file waiting belonged to another prodi.
+        $mine = $this->defaultStudyProgram();
+        $theirs = $this->studyProgram($mine->department, ['code' => 'XTI', 'name' => 'Program Studi Lain']);
+
+        [$otherStudent] = $this->completeMahasiswa([], [], $theirs);
+        $this->aktifApplication($otherStudent, [
+            'status' => \App\Support\LetterWorkflowStatus::APPROVED_TENDIK,
+            'submitted_at' => now()->subHour(),
+            'tendik_approved_at' => now()->subHour(),
+        ]);
+
+        Sanctum::actingAs($this->akademik('kaprodi', ['study_program_id' => $mine->id]));
+        $this->assertSame(0, $this->getJson(self::AKADEMIK_URL)->assertOk()->json('data.waiting_now.count'));
+
+        [$ownStudent] = $this->completeMahasiswa([], [], $mine);
+        $this->aktifApplication($ownStudent, [
+            'status' => \App\Support\LetterWorkflowStatus::APPROVED_TENDIK,
+            'submitted_at' => now()->subHour(),
+            'tendik_approved_at' => now()->subHour(),
+        ]);
+        cache()->flush();
+
+        $this->assertSame(1, $this->getJson(self::AKADEMIK_URL)->assertOk()->json('data.waiting_now.count'));
+    }
+
     public function test_a_kadep_sees_the_departemen_stage_scoped_to_their_department(): void
     {
         Sanctum::actingAs($this->akademik('kadep'));
