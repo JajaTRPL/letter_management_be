@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\LetterApplicationAttachment;
 use App\Models\LetterDocumentArtifact;
 use App\Models\ProsesLuarNegeriApplication;
 use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Support\LetterAttachmentDefinitionRegistry;
 use App\Support\LetterWorkflowStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -25,7 +27,8 @@ use Throwable;
  *
  * Safety rules:
  * - Rejected (terminal): every generated letter of the application is deleted,
- *   final included, and marked retention_status=rejected_cleanup.
+ *   final included, and so are its uploaded supporting documents; all are
+ *   marked retention_status=rejected_cleanup.
  * - Otherwise runs only for statuses that map to a phase (Revision/Draft keep
  *   everything, because the Revision preview falls back to the latest ready one).
  * - Does nothing unless the current phase's newest ready artifact exists on
@@ -68,7 +71,8 @@ class LetterSupersededArtifactPruner
         // Rejected is terminal: no letter will ever be issued, so every
         // generated letter (intermediate or would-be final) is dropped now.
         if ($application->getAttribute('status') === LetterWorkflowStatus::REJECTED) {
-            return $this->pruneAll($letterType, $applicationId);
+            return $this->pruneAll($letterType, $applicationId)
+                + $this->pruneRejectedAttachments($letterType, $applicationId);
         }
 
         $phase = app($resolverClass)->phaseFor($application);
@@ -106,15 +110,51 @@ class LetterSupersededArtifactPruner
         return $pruned;
     }
 
-    private function pruneAll(string $letterType, int $applicationId): int
+    /**
+     * @return list<class-string<Model>>
+     */
+    public function supportedModels(): array
     {
-        $candidates = LetterDocumentArtifact::query()
+        return array_keys(self::PHASE_RESOLVERS);
+    }
+
+    /**
+     * Artifacts that pruneFor() would delete for a Rejected application.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, LetterDocumentArtifact>
+     */
+    public function rejectedCandidates(string $letterType, int $applicationId)
+    {
+        return LetterDocumentArtifact::query()
             ->forApplication($letterType, $applicationId)
             ->whereIn('status', [LetterDocumentArtifact::STATUS_READY, LetterDocumentArtifact::STATUS_FAILED])
             ->whereNull('retention_deleted_at')
             ->whereNull('archived_at')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * Files of this artifact that pruning would delete and that exist on disk.
+     *
+     * @return list<string>
+     */
+    public function deletableFiles(LetterDocumentArtifact $artifact): array
+    {
+        $files = [];
+        foreach ([$artifact->pdf_path, $artifact->docx_path] as $stored) {
+            $path = $this->normalizePath($stored);
+            if ($path !== null && $this->isArtifactPath($artifact, $path) && Storage::disk('local')->exists($path)) {
+                $files[] = $path;
+            }
+        }
+
+        return $files;
+    }
+
+    private function pruneAll(string $letterType, int $applicationId): int
+    {
+        $candidates = $this->rejectedCandidates($letterType, $applicationId);
 
         $pruned = 0;
         foreach ($candidates as $artifact) {
@@ -124,6 +164,85 @@ class LetterSupersededArtifactPruner
         }
 
         return $pruned;
+    }
+
+    /**
+     * Delete the supporting documents (uploaded attachments) of a Rejected
+     * application, with the same guards the retention job uses: the file must
+     * sit on the registry disk under the document's private prefix, and its
+     * checksum must match the stored one. Legacy column files are not touched.
+     */
+    private function pruneRejectedAttachments(string $letterType, int $applicationId): int
+    {
+        $attachments = LetterApplicationAttachment::query()
+            ->where('letter_type', $letterType)
+            ->where('application_id', $applicationId)
+            ->whereNull('retention_deleted_at')
+            ->orderBy('id')
+            ->get();
+
+        $pruned = 0;
+        foreach ($attachments as $attachment) {
+            try {
+                if ($this->pruneAttachment($attachment)) {
+                    $pruned++;
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $pruned;
+    }
+
+    private function pruneAttachment(LetterApplicationAttachment $attachment): bool
+    {
+        $definition = LetterAttachmentDefinitionRegistry::document($attachment->letter_type, $attachment->document_key);
+        $diskName = is_array($definition) ? ($definition['storage_disk'] ?? null) : null;
+        $prefix = is_array($definition) ? ($definition['storage_prefix'] ?? null) : null;
+        $path = $this->normalizePath($attachment->storage_path);
+
+        if (
+            !is_string($diskName)
+            || !is_string($prefix)
+            || $attachment->storage_disk !== $diskName
+            || $path === null
+            || !str_starts_with($path, rtrim($prefix, '/') . '/')
+        ) {
+            return false;
+        }
+
+        $sharedElsewhere = LetterApplicationAttachment::query()
+            ->whereKeyNot($attachment->getKey())
+            ->where('storage_disk', $diskName)
+            ->where('storage_path', $attachment->storage_path)
+            ->whereNull('retention_deleted_at')
+            ->exists();
+        if ($sharedElsewhere) {
+            return false;
+        }
+
+        $disk = Storage::disk($diskName);
+        if ($disk->exists($path)) {
+            $expected = $attachment->checksum_sha256;
+            if (is_string($expected) && $expected !== '') {
+                $contents = $disk->get($path);
+                if (!is_string($contents) || !hash_equals($expected, hash('sha256', $contents))) {
+                    return false;
+                }
+            }
+
+            if (!$disk->delete($path)) {
+                return false;
+            }
+        }
+
+        $attachment->forceFill([
+            'retention_deleted_at' => Carbon::now(),
+            'retention_status' => self::RETENTION_STATUS_REJECTED,
+        ])->save();
+
+        return true;
     }
 
     /**

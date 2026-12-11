@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Workflow;
 
+use App\Models\LetterApplicationAttachment;
 use App\Models\LetterDocumentArtifact;
 use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
+use App\Models\SuratPengantarMagangApplication;
 use App\Services\LetterDocumentArtifactService;
 use App\Services\LetterSupersededArtifactPruner;
 use App\Services\SuratKeteranganAktifPreviewGenerationService;
@@ -137,6 +139,69 @@ class LetterSupersededArtifactPruneTest extends TestCase
             $this->assertNotNull($fresh->retention_deleted_at);
             $this->assertSame(LetterSupersededArtifactPruner::RETENTION_STATUS_REJECTED, $fresh->retention_status);
         }
+    }
+
+    public function test_rejected_deletes_supporting_documents_of_that_application_only(): void
+    {
+        $rejected = $this->magangApplication(null, ['status' => SuratPengantarMagangApplication::STATUS_SUBMITTED]);
+        $rejectedAttachment = $this->attachment($rejected, 'proposal', 'surat-pengantar-magang/proposal');
+        $legacyPath = 'surat-pengantar-magang/proposals/legacy.pdf';
+        Storage::disk('public')->put($legacyPath, 'legacy');
+
+        $other = $this->magangApplication(null, ['status' => SuratPengantarMagangApplication::STATUS_SUBMITTED]);
+        $otherAttachment = $this->attachment($other, 'proposal', 'surat-pengantar-magang/proposal');
+
+        $rejected->update(['status' => SuratPengantarMagangApplication::STATUS_REJECTED]);
+
+        $this->assertFalse(Storage::disk('local')->exists($rejectedAttachment->storage_path));
+        $fresh = $rejectedAttachment->fresh();
+        $this->assertNotNull($fresh->retention_deleted_at);
+        $this->assertSame(LetterSupersededArtifactPruner::RETENTION_STATUS_REJECTED, $fresh->retention_status);
+
+        $this->assertTrue(Storage::disk('local')->exists($otherAttachment->storage_path));
+        $this->assertNull($otherAttachment->fresh()->retention_deleted_at);
+        $this->assertTrue(Storage::disk('public')->exists($legacyPath));
+    }
+
+    public function test_rejected_beasiswa_deletes_all_supporting_documents(): void
+    {
+        $application = $this->scholarshipApplication(null, ['status' => ScholarshipApplication::STATUS_SUBMITTED]);
+        $attachments = [
+            $this->attachment($application, 'transkrip_nilai', 'surat-permohonan-beasiswa/transkrip-nilai'),
+            $this->attachment($application, 'slip_gaji_ayah', 'surat-permohonan-beasiswa/slip-gaji-ayah'),
+        ];
+
+        $application->update(['status' => ScholarshipApplication::STATUS_REJECTED]);
+
+        foreach ($attachments as $attachment) {
+            $this->assertFalse(Storage::disk('local')->exists($attachment->storage_path));
+            $this->assertNotNull($attachment->fresh()->retention_deleted_at);
+        }
+    }
+
+    public function test_rejected_keeps_supporting_document_when_guards_fail(): void
+    {
+        $application = $this->magangApplication(null, ['status' => SuratPengantarMagangApplication::STATUS_SUBMITTED]);
+        $tampered = $this->attachment($application, 'proposal', 'surat-pengantar-magang/proposal', checksum: str_repeat('0', 64));
+
+        $application->update(['status' => SuratPengantarMagangApplication::STATUS_REJECTED]);
+
+        $this->assertTrue(Storage::disk('local')->exists($tampered->storage_path));
+        $this->assertNull($tampered->fresh()->retention_deleted_at);
+    }
+
+    public function test_revision_and_approval_keep_supporting_documents(): void
+    {
+        $application = $this->magangApplication(null, ['status' => SuratPengantarMagangApplication::STATUS_SUBMITTED]);
+        $attachment = $this->attachment($application, 'proposal', 'surat-pengantar-magang/proposal');
+        $this->artifact($application, LetterDocumentArtifact::PHASE_TENDIK_REVIEW);
+        $this->artifact($application, LetterDocumentArtifact::PHASE_PRODI_REVIEW);
+
+        $application->update(['status' => SuratPengantarMagangApplication::STATUS_APPROVED_TENDIK]);
+        $application->update(['status' => SuratPengantarMagangApplication::STATUS_REVISION]);
+
+        $this->assertTrue(Storage::disk('local')->exists($attachment->storage_path));
+        $this->assertNull($attachment->fresh()->retention_deleted_at);
     }
 
     public function test_rejected_preview_reports_unavailable_instead_of_erroring(): void
@@ -276,6 +341,29 @@ class LetterSupersededArtifactPruneTest extends TestCase
             'source_hash' => hash('sha256', $key . '|' . $version),
             'status' => $status,
             'generated_at' => Carbon::now(),
+        ]);
+    }
+
+    private function attachment(
+        Model $application,
+        string $documentKey,
+        string $prefixSegment,
+        ?string $checksum = null,
+    ): LetterApplicationAttachment {
+        $contents = '%PDF-1.4 ' . $documentKey . ' ' . $application->getKey();
+        $path = 'letter-application-attachments/' . $prefixSegment . '/' . $application->getKey() . '-' . $documentKey . '.pdf';
+        Storage::disk('local')->put($path, $contents);
+
+        return LetterApplicationAttachment::create([
+            'letter_type' => $application::LETTER_TYPE,
+            'application_id' => $application->getKey(),
+            'document_key' => $documentKey,
+            'original_filename' => $documentKey . '.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => strlen($contents),
+            'storage_disk' => 'local',
+            'storage_path' => $path,
+            'checksum_sha256' => $checksum ?? hash('sha256', $contents),
         ]);
     }
 
