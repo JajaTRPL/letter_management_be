@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TrimsLetterApiRelations;
 use App\Support\LetterWorkflowStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 class SuratPengantarMagangApplication extends Model
 {
     use HasFactory;
+    use TrimsLetterApiRelations;
 
     public const STATUS_DRAFT = LetterWorkflowStatus::DRAFT;
     public const STATUS_SUBMITTED = LetterWorkflowStatus::SUBMITTED;
