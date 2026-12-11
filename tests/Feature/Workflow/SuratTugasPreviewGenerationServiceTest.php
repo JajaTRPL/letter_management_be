@@ -63,7 +63,8 @@ class SuratTugasPreviewGenerationServiceTest extends TestCase
             'letter-document-artifacts/surat-tugas/' . $application->id . '/prodi_review/preview_',
             $artifact->pdf_path,
         );
-        $this->assertTrue(Storage::disk('local')->exists($artifact->docx_path));
+        // The DOCX is discarded once the PDF is ready; only the PDF is kept.
+        $this->assertFalse(Storage::disk('local')->exists($artifact->docx_path));
         $this->assertTrue(Storage::disk('local')->exists($artifact->pdf_path));
         $this->assertSame(1, $generator->calls);
         $this->assertSame(1, $converter->calls);

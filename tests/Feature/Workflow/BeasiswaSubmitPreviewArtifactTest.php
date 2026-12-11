@@ -71,7 +71,8 @@ class BeasiswaSubmitPreviewArtifactTest extends TestCase
             'letter-document-artifacts/' . ScholarshipApplication::LETTER_TYPE . '/' . $application->id . '/tendik_review/',
             $artifact->pdf_path,
         );
-        $this->assertTrue(Storage::disk('local')->exists($artifact->docx_path));
+        // The DOCX is discarded once the PDF is ready; only the PDF is kept.
+        $this->assertFalse(Storage::disk('local')->exists($artifact->docx_path));
         $this->assertTrue(Storage::disk('local')->exists($artifact->pdf_path));
         $this->assertSame('%PDF', substr(Storage::disk('local')->get($artifact->pdf_path), 0, 4));
         $this->assertSame($student->id, $artifact->generated_by);

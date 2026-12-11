@@ -129,6 +129,7 @@ class LetterRetentionServiceTest extends TestCase
 
         $this->assertSame(0, $result->total());
         Storage::disk('local')->assertExists($artifact->pdf_path);
+        Storage::disk('local')->assertExists($artifact->docx_path);
         $this->assertNull($artifact->fresh()->archived_at);
     }
 
@@ -156,6 +157,7 @@ class LetterRetentionServiceTest extends TestCase
         $this->assertSame('archive', $fresh->archive_disk);
         $this->assertSame(hash('sha256', '%PDF final official'), $fresh->archive_checksum_sha256);
         Storage::disk('local')->assertMissing($artifact->pdf_path);
+        Storage::disk('local')->assertMissing($artifact->docx_path);
         Storage::disk('archive')->assertExists($fresh->archive_path);
 
         $this->actingAs($student, 'sanctum')
@@ -177,6 +179,7 @@ class LetterRetentionServiceTest extends TestCase
 
         $this->assertSame(['blocked' => 1], $result->countsByStatus());
         Storage::disk('local')->assertExists($artifact->pdf_path);
+        Storage::disk('local')->assertExists($artifact->docx_path);
         $this->assertNull($artifact->fresh()->archived_at);
         $this->assertDatabaseHas('letter_retention_actions', [
             'category' => LetterRetentionService::CATEGORY_FINAL_OFFICIAL_PDF,
@@ -208,6 +211,7 @@ class LetterRetentionServiceTest extends TestCase
 
         $this->assertSame(['completed' => 1], $result->countsByStatus());
         Storage::disk('archive')->assertMissing($archivePath);
+        Storage::disk('local')->assertMissing($artifact->docx_path);
         $this->assertNotNull($artifact->fresh()->archive_purged_at);
         $this->assertDatabaseHas('letter_retention_actions', [
             'category' => LetterRetentionService::CATEGORY_ARCHIVED_FINAL_PDF,

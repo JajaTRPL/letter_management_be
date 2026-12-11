@@ -77,7 +77,8 @@ class SuratKeteranganAktifPreviewGenerationServiceTest extends TestCase
             'letter-document-artifacts/' . SuratKeteranganAktifApplication::LETTER_TYPE . '/' . $application->id . '/prodi_review/preview_',
             $artifact->pdf_path,
         );
-        $this->assertTrue(Storage::disk('local')->exists($artifact->docx_path));
+        // The DOCX is discarded once the PDF is ready; only the PDF is kept.
+        $this->assertFalse(Storage::disk('local')->exists($artifact->docx_path));
         $this->assertTrue(Storage::disk('local')->exists($artifact->pdf_path));
         $this->assertSame(1, $generator->calls);
         $this->assertSame(1, $converter->calls);
@@ -236,6 +237,8 @@ class SuratKeteranganAktifPreviewGenerationServiceTest extends TestCase
     public function test_pending_number_affects_source_hash_and_rendered_docx_without_db_mutation(): void
     {
         $this->requireSkaTemplateCache();
+        // This test inspects the rendered DOCX, so keep it after the PDF is ready.
+        config(['letter_retention.keep_generated_docx' => true]);
         [$application, $kadep] = $this->realRenderApplication();
         $converter = new PhaseS3FakeDocumentConverter();
         $service = $this->service(app(SuratKeteranganAktifDocumentGenerationService::class), $converter);

@@ -6,6 +6,7 @@ use App\Models\LetterDocumentArtifact;
 use App\Models\ScholarshipApplication;
 use App\Services\LetterDocumentArtifactService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class LetterDocumentArtifactServiceTest extends TestCase
@@ -209,5 +210,41 @@ class LetterDocumentArtifactServiceTest extends TestCase
 
         $this->assertSame($v2->id, $latest->id);
         $this->assertSame(LetterDocumentArtifact::STATUS_FAILED, $latest->status);
+    }
+
+    public function test_mark_ready_discards_docx_but_mark_failed_keeps_it(): void
+    {
+        Storage::fake('local');
+        $application = $this->scholarshipApplication();
+        $service = $this->service();
+        $base = 'letter-document-artifacts/' . ScholarshipApplication::LETTER_TYPE . '/' . $application->id . '/tendik_review';
+
+        $ready = $service->createGenerating(ScholarshipApplication::LETTER_TYPE, $application->id, LetterDocumentArtifact::PHASE_TENDIK_REVIEW, 'hash-ready');
+        Storage::disk('local')->put($base . '/a.docx', 'docx');
+        Storage::disk('local')->put($base . '/a.pdf', '%PDF');
+        $service->markReady($ready, $base . '/a.pdf', $base . '/a.docx');
+
+        Storage::disk('local')->assertMissing($base . '/a.docx');
+        Storage::disk('local')->assertExists($base . '/a.pdf');
+        $this->assertSame($base . '/a.docx', $ready->fresh()->docx_path);
+
+        $failed = $service->createGenerating(ScholarshipApplication::LETTER_TYPE, $application->id, LetterDocumentArtifact::PHASE_TENDIK_REVIEW, 'hash-failed', null, $base . '/b.docx');
+        Storage::disk('local')->put($base . '/b.docx', 'docx');
+        $service->markFailed($failed, 'conversion failed');
+
+        Storage::disk('local')->assertExists($base . '/b.docx');
+    }
+
+    public function test_mark_ready_never_deletes_docx_outside_the_artifact_folder(): void
+    {
+        Storage::fake('local');
+        $application = $this->scholarshipApplication();
+        $service = $this->service();
+        Storage::disk('local')->put('templates/beasiswa_template.docx', 'template');
+
+        $artifact = $service->createGenerating(ScholarshipApplication::LETTER_TYPE, $application->id, LetterDocumentArtifact::PHASE_TENDIK_REVIEW, 'hash-x');
+        $service->markReady($artifact, 'letter-document-artifacts/x.pdf', 'templates/beasiswa_template.docx');
+
+        Storage::disk('local')->assertExists('templates/beasiswa_template.docx');
     }
 }

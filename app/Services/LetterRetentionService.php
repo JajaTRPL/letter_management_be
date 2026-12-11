@@ -8,6 +8,7 @@ use App\Models\LetterRetentionAction;
 use App\Support\LetterAttachmentDefinitionRegistry;
 use App\Support\LetterTypeRegistry;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -425,6 +426,10 @@ class LetterRetentionService
             return $this->persistArtifactAction($artifact, self::CATEGORY_FINAL_OFFICIAL_PDF, 'archive', 'failed', $eligibleAt, 'active_delete_failed', $pathHash, $manifestPath, $now, $archive['checksum_sha256']);
         }
 
+        // The final DOCX is only the render source of the PDF and nothing reads
+        // it after completion; it leaves active storage together with the PDF.
+        $this->deleteFinalDocx($artifact);
+
         $artifact->forceFill([
             'retention_status' => 'archived',
             'retention_manifest_path' => $manifestPath,
@@ -515,6 +520,9 @@ class LetterRetentionService
 
         $purge = $this->archives->purgeArchivedFinalPdf($artifact);
         if (in_array($purge['status'], ['completed', 'already_missing'], true)) {
+            // Catch-up for finals archived before the DOCX was removed on archive.
+            $this->deleteFinalDocx($artifact);
+
             $artifact->forceFill([
                 'retention_status' => 'archive_purged',
                 'retention_manifest_path' => $manifestPath,
@@ -535,6 +543,33 @@ class LetterRetentionService
             $artifact->archive_checksum_sha256,
             $artifact->archive_disk,
         );
+    }
+
+    /**
+     * Best effort: a failure is logged and never fails the archive/purge action.
+     */
+    private function deleteFinalDocx(LetterDocumentArtifact $artifact): void
+    {
+        $path = $this->normalizePath($artifact->docx_path);
+        if (
+            $path === null
+            || !str_ends_with(strtolower($path), '.docx')
+            || !$this->isArtifactPath($artifact, $path)
+        ) {
+            return;
+        }
+
+        try {
+            $local = Storage::disk('local');
+            if ($local->exists($path) && !$local->delete($path)) {
+                Log::warning('Final letter DOCX could not be deleted by retention.', [
+                    'artifact_id' => $artifact->getKey(),
+                    'path_hash' => hash('sha256', $path),
+                ]);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function plannedAction(

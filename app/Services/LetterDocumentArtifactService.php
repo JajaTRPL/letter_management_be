@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\LetterDocumentArtifact;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Foundation operations for the letter_document_artifacts ledger.
@@ -130,8 +132,47 @@ class LetterDocumentArtifactService
             $attributes['docx_path'] = $docxPath;
         }
         $artifact->update($attributes);
+        $this->discardSourceDocx($artifact);
 
         return $artifact->refresh();
+    }
+
+    /**
+     * The DOCX is only the converter's input: once the PDF is ready nothing
+     * reads it again (previews, downloads, archive and restore all use the PDF,
+     * and a re-render writes a fresh DOCX). Delete it right away. Failed
+     * artifacts keep theirs for debugging. Best effort: never fails markReady.
+     */
+    private function discardSourceDocx(LetterDocumentArtifact $artifact): void
+    {
+        if (config('letter_retention.keep_generated_docx', false)) {
+            return;
+        }
+
+        $stored = $artifact->docx_path;
+        if (!is_string($stored) || trim($stored) === '') {
+            return;
+        }
+
+        $path = str_replace('\\', '/', trim($stored, '/'));
+        $prefix = 'letter-document-artifacts/' . $artifact->letter_type . '/' . $artifact->application_id . '/';
+        if (
+            !str_starts_with($path, $prefix)
+            || !str_ends_with(strtolower($path), '.docx')
+            || str_contains($path, '..')
+            || $path === str_replace('\\', '/', trim((string) $artifact->pdf_path, '/'))
+        ) {
+            return;
+        }
+
+        try {
+            $disk = Storage::disk('local');
+            if ($disk->exists($path)) {
+                $disk->delete($path);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
