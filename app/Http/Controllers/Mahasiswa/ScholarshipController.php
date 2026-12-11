@@ -668,12 +668,25 @@ class ScholarshipController extends Controller
         return $application;
     }
 
+    /**
+     * History / dashboard rows only read the application's own columns (id,
+     * status, dates, scholarship_name, revision_note), like the other four
+     * letter lists. The student's profile, family data and the normalised
+     * student block stay on the detail and draft endpoints, which are the
+     * ones that render them.
+     */
     private function forMahasiswaApplicationListResponse(ScholarshipApplication $application): array
     {
         $application = $this->redactGeneratedDocumentPath($application);
         $application->setAttribute('letter_type', ScholarshipApplication::LETTER_TYPE);
 
-        return $this->applicationPayload($application);
+        return $this->withSupportingDocumentMetadataPayload(
+            $application->withoutRelations()->toArray(),
+            $application,
+            ScholarshipApplication::LETTER_TYPE,
+            $this->attachmentMetadataService,
+            $this->retentionSummaryService,
+        );
     }
 
     private function applicationPayload(ScholarshipApplication $application): array

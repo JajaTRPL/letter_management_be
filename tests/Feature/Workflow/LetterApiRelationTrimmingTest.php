@@ -54,6 +54,45 @@ class LetterApiRelationTrimmingTest extends TestCase
         $this->assertSame($student->email, $response->json('application.user.email'));
     }
 
+    public function test_beasiswa_history_list_carries_only_the_application_row(): void
+    {
+        [$student] = $this->completeMahasiswa([], [
+            'no_hp' => '081234567890',
+            'alamat_asal' => 'Jl. Rumah Asal 1',
+            'pas_foto_path' => '/storage/profiles/fotos/student.jpg',
+        ]);
+        $application = $this->scholarshipApplication($student, [
+            'scholarship_name' => 'Beasiswa Uji',
+            'revision_note' => 'Lengkapi transkrip',
+        ]);
+
+        $response = $this->actingAs($student, 'sanctum')
+            ->getJson('/api/mahasiswa/surat-permohonan-beasiswa/applications')
+            ->assertOk();
+
+        $row = collect($response->json('applications'))->firstWhere('id', $application->id);
+        $this->assertNotNull($row);
+
+        // What the history list, dashboard and form opener read.
+        $this->assertSame($application->status, $row['status']);
+        $this->assertSame('Beasiswa Uji', $row['scholarship_name']);
+        $this->assertSame('Lengkapi transkrip', $row['revision_note']);
+        $this->assertSame('surat-permohonan-beasiswa', $row['letter_type']);
+        $this->assertArrayHasKey('submitted_at', $row);
+        $this->assertArrayHasKey('created_at', $row);
+        $this->assertArrayHasKey('supporting_documents', $row);
+        $this->assertArrayHasKey('retention_summary', $row);
+
+        // Profile data stays on the detail/draft endpoints.
+        foreach (['mahasiswa_profile', 'user', 'student', 'normalized_student'] as $key) {
+            $this->assertArrayNotHasKey($key, $row);
+        }
+        $body = $response->getContent();
+        foreach (['081234567890', 'Jl. Rumah Asal 1', 'profiles/fotos/student.jpg'] as $private) {
+            $this->assertStringNotContainsString($private, $body);
+        }
+    }
+
     public function test_reviewer_gets_contact_data_but_not_private_student_fields(): void
     {
         [$student, $tendik, $application] = $this->seedMagang();
