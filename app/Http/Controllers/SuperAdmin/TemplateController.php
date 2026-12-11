@@ -16,7 +16,7 @@ class TemplateController extends Controller
     public function updatePdf(Request $request)
     {
         $request->validate([
-            'name' => 'required|string',
+            'name' => 'required|string|max:255',
             'html' => 'required|string',
         ]);
 

@@ -608,7 +608,7 @@ class ProfileController extends Controller
         $request->validate([
             'name' => 'nullable|string|max:255',
             'nip' => 'prohibited',
-            'password' => 'nullable|string|min:8|confirmed',
+            'password' => 'nullable|string|min:8|max:72|confirmed',
             'pas_foto' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
             'tanda_tangan' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
             'tanda_tangan_cap' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',

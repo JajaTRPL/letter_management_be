@@ -167,11 +167,11 @@ class UserController extends Controller
 
         $rules = [
             'name' => 'required|string|max:255',
-            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($claimableAccount?->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($claimableAccount?->id)],
             'nip' => ['nullable', 'string', 'max:50', Rule::unique('users', 'nip')->ignore($claimableAccount?->id)],
             'password' => $request->input('role') === 'mahasiswa'
                 ? 'prohibited'
-                : 'required|string|min:8',
+                : 'required|string|min:8|max:72',
             'role' => 'required|in:mahasiswa,tendik,akademik,super_admin',
             'sub_role' => 'nullable|in:kadep,kaprodi,sekprodi,sekdep',
             'tendik_role' => 'nullable|in:persuratan,sarpras,kepala_lab,laboran',
@@ -181,7 +181,7 @@ class UserController extends Controller
             'role_level' => 'nullable|in:primary,secondary',
             'assigned_tasks' => 'nullable|array',
             'assigned_tasks.*' => ['string', Rule::in(LetterTypeRegistry::canonicalKeys())],
-            'nim' => 'nullable|string|unique:mahasiswa_profiles,nim',
+            'nim' => 'nullable|string|max:50|unique:mahasiswa_profiles,nim',
             'tanggal_lahir' => 'nullable|date',
         ];
 
@@ -398,7 +398,7 @@ class UserController extends Controller
             'nip' => ['nullable', 'string', 'max:50', Rule::unique('users', 'nip')->ignore($user->id)],
             'password' => $targetRoleForPasswordRule === 'mahasiswa'
                 ? 'prohibited'
-                : 'nullable|string|min:8',
+                : 'nullable|string|min:8|max:72',
             'role' => 'nullable|in:mahasiswa,tendik,akademik,super_admin',
             'sub_role' => 'nullable|in:kadep,kaprodi,sekprodi,sekdep',
             'tendik_role' => 'nullable|in:persuratan,sarpras,kepala_lab,laboran',
@@ -410,7 +410,7 @@ class UserController extends Controller
             'assigned_tasks.*' => ['string', Rule::in(LetterTypeRegistry::canonicalKeys())],
             'status' => 'nullable|' . UserStatus::validationRule(),
             // Mahasiswa details
-            'nim' => 'sometimes|nullable|string|unique:mahasiswa_profiles,nim,' . ($user->mahasiswaProfile->id ?? 'NULL'),
+            'nim' => 'sometimes|nullable|string|max:50|unique:mahasiswa_profiles,nim,' . ($user->mahasiswaProfile->id ?? 'NULL'),
             'tanggal_lahir' => 'sometimes|nullable|date',
         ]);
         $this->validateRuntimeAcademicScope($validated);

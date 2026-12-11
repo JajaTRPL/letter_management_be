@@ -39,6 +39,7 @@ class PasswordRotationController extends Controller
             'password' => [
                 'required',
                 'confirmed',
+                'max:72',
                 Password::min(10)->mixedCase()->letters()->numbers()->symbols(),
             ],
         ]);
