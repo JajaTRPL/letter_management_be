@@ -25,6 +25,7 @@ class LetterDocumentArtifactService
             ->forApplication($letterType, $applicationId)
             ->forPhase($phase)
             ->ready()
+            ->whereNull('retention_deleted_at')
             ->orderByDesc('version')
             ->first();
     }
@@ -39,6 +40,7 @@ class LetterDocumentArtifactService
         return LetterDocumentArtifact::query()
             ->forApplication($letterType, $applicationId)
             ->forPhase($phase)
+            ->whereNull('retention_deleted_at')
             ->orderByDesc('version')
             ->first();
     }
@@ -59,6 +61,7 @@ class LetterDocumentArtifactService
             ->forApplication($letterType, $applicationId)
             ->forPhase($phase)
             ->ready()
+            ->whereNull('retention_deleted_at')
             ->where('source_hash', $sourceHash)
             ->orderByDesc('version')
             ->first();

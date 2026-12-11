@@ -9,6 +9,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Observers\LetterApplicationNotificationObserver;
+use App\Observers\LetterSupersededArtifactObserver;
 use App\Observers\RoomBookingWorkflowEventObserver;
 use App\Services\Analytics\LetterReviewDurationCollector;
 use App\Services\Analytics\ReviewDurationAggregator;
@@ -163,6 +164,9 @@ class AppServiceProvider extends ServiceProvider
             ScholarshipApplication::class,
         ] as $letterModel) {
             $letterModel::observe(LetterApplicationNotificationObserver::class);
+            // Keep only the current generated letter on disk; older
+            // intermediate versions are deleted once the status commits.
+            $letterModel::observe(LetterSupersededArtifactObserver::class);
         }
     }
 }
