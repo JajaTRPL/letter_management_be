@@ -420,17 +420,67 @@ class ProfileController extends Controller
         $user = Auth::user();
 
         if ($user->role === 'mahasiswa') {
+            // keluarga / scholarship_histories arrive as JSON strings in multipart
+            // requests; decode them up front so their row fields can be length-
+            // validated (the columns are VARCHAR(255) — overlong values used to
+            // surface as a 500 from the database instead of a 422).
+            foreach (['keluarga', 'scholarship_histories'] as $listKey) {
+                if (!$request->has($listKey)) {
+                    continue;
+                }
+                $rows = $request->input($listKey);
+                if (is_string($rows)) {
+                    $rows = json_decode($rows, true);
+                }
+                $rows = is_array($rows) ? array_values(array_filter($rows, 'is_array')) : [];
+                foreach ($rows as $index => $row) {
+                    foreach (['penghasilan', 'jumlah', 'periode'] as $scalarKey) {
+                        if (isset($row[$scalarKey]) && is_scalar($row[$scalarKey]) && !is_string($row[$scalarKey])) {
+                            $rows[$index][$scalarKey] = (string) $row[$scalarKey];
+                        }
+                    }
+                }
+                $request->merge([$listKey => $rows]);
+            }
+
             $validatedProfile = $request->validate([
                 'tempat_lahir' => 'nullable|string|max:100',
                 'tanggal_lahir' => 'nullable|date',
                 'jenis_kelamin' => 'nullable|in:L,P',
                 'no_hp' => 'nullable|string|max:20',
-                'alamat_asal' => 'nullable|string',
-                'alamat_domisili' => 'nullable|string',
+                'alamat_asal' => 'nullable|string|max:1000',
+                'alamat_domisili' => 'nullable|string|max:1000',
                 'pas_foto' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
                 'tanda_tangan' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
+                'keluarga' => 'sometimes|array|max:30',
+                'keluarga.*.nama_lengkap' => 'nullable|string|max:255',
+                'keluarga.*.pekerjaan' => 'nullable|string|max:255',
+                'keluarga.*.penghasilan' => 'nullable|string|max:255',
+                'keluarga.*.status_kawin' => 'nullable|string|max:255',
+                'keluarga.*.keterangan' => 'nullable|string|max:1000',
+                'scholarship_histories' => 'sometimes|array',
+                'scholarship_histories.*.nama_beasiswa' => 'nullable|string|max:255',
+                'scholarship_histories.*.periode' => 'nullable|string|max:255',
+                'scholarship_histories.*.jumlah' => 'nullable|string|max:255',
+                'scholarship_histories.*.status' => 'nullable|string|max:255',
+            ], [
+                'max.string' => ':attribute maksimal :max karakter.',
+            ], [
+                'alamat_asal' => 'Alamat asal',
+                'alamat_domisili' => 'Alamat domisili',
+                'keluarga.*.nama_lengkap' => 'Nama anggota keluarga',
+                'keluarga.*.pekerjaan' => 'Pekerjaan anggota keluarga',
+                'keluarga.*.penghasilan' => 'Penghasilan anggota keluarga',
+                'scholarship_histories.*.nama_beasiswa' => 'Nama beasiswa',
+                'scholarship_histories.*.periode' => 'Periode beasiswa',
+                'scholarship_histories.*.jumlah' => 'Jumlah beasiswa',
             ]);
-            unset($validatedProfile['pas_foto'], $validatedProfile['tanda_tangan']);
+            unset(
+                $validatedProfile['pas_foto'],
+                $validatedProfile['tanda_tangan'],
+                $validatedProfile['keluarga'],
+                $validatedProfile['scholarship_histories'],
+            );
 
             $profile = $user->mahasiswaProfile()->firstOrCreate([]);
             $replacedFiles = [];

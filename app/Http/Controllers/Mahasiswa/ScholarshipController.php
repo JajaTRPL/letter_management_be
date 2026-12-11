@@ -65,9 +65,9 @@ class ScholarshipController extends Controller
     public function saveStep1(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'nim' => 'required|string',
-            'faculty' => 'required|string',
-            'study_program' => 'required|string',
+            'nim' => 'required|string|max:255',
+            'faculty' => 'required|string|max:255',
+            'study_program' => 'required|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -111,32 +111,32 @@ class ScholarshipController extends Controller
         $application = $this->editableApplicationQuery($user->id)->firstOrFail();
 
         $validator = Validator::make($request->all(), [
-            'pob' => 'required|string',
+            'pob' => 'required|string|max:255',
             'dob' => 'required|date',
             'gender' => 'required|in:Laki-laki,Perempuan',
-            'origin_address' => 'required|string',
-            'jogja_address' => 'required|string',
-            'father_name' => 'required|string',
-            'father_job' => 'required|string',
+            'origin_address' => 'required|string|max:1000',
+            'jogja_address' => 'required|string|max:1000',
+            'father_name' => 'required|string|max:255',
+            'father_job' => 'required|string|max:255',
             'father_income' => 'required|numeric',
             'father_status' => 'required|in:Hidup,Meninggal',
             'father_death_date' => 'required_if:father_status,Meninggal|nullable|date',
-            'mother_name' => 'required|string',
-            'mother_job' => 'required|string',
+            'mother_name' => 'required|string|max:255',
+            'mother_job' => 'required|string|max:255',
             'mother_income' => 'required|numeric',
             'mother_status' => 'required|in:Hidup,Meninggal',
             'mother_death_date' => 'required_if:mother_status,Meninggal|nullable|date',
-            'guardian_name' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|string',
-            'guardian_job' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|string',
+            'guardian_name' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|string|max:255',
+            'guardian_job' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|string|max:255',
             'guardian_income' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|numeric',
             'guardian_status' => 'required_if:father_status,Meninggal,mother_status,Meninggal|nullable|in:Hidup,Meninggal',
             'guardian_death_date' => 'required_if:guardian_status,Meninggal|nullable|date',
             'siblings' => 'nullable|array',
-            'siblings.*.name' => 'required|string',
+            'siblings.*.name' => 'required|string|max:255',
             // Step 2 is read-only (synced from Profil). Profil saves sibling
             // status as "Belum Kawin" / "Sudah Kawin" and allows an empty
             // pekerjaan, so accept exactly what Profil can store.
-            'siblings.*.job_or_school' => 'nullable|string',
+            'siblings.*.job_or_school' => 'nullable|string|max:255',
             'siblings.*.marital_status' => 'nullable|in:Belum Kawin,Sudah Kawin,Kawin',
             'siblings.*.relation' => 'nullable|in:Kakak,Adik',
         ], $this->step2ValidationMessages(), $this->step2ValidationAttributes());
@@ -241,7 +241,7 @@ class ScholarshipController extends Controller
         $application = $this->editableApplicationQuery(Auth::id())->firstOrFail();
 
         $validator = Validator::make($request->all(), [
-            'scholarship_name' => 'required|string',
+            'scholarship_name' => 'required|string|max:255',
             'current_semester' => 'required|integer',
             'family_dependents' => 'required|integer',
             'gpa_last_semesters' => 'required|numeric',
@@ -255,9 +255,9 @@ class ScholarshipController extends Controller
             'exam_plan_date' => 'nullable|date',
             'has_scholarship_history' => 'required',
             'scholarship_histories' => 'nullable|array|max:5',
-            'scholarship_histories.*.nama_beasiswa' => 'required_with:scholarship_histories|string',
-            'scholarship_histories.*.periode' => 'required_with:scholarship_histories|string',
-            'scholarship_histories.*.jumlah' => 'required_with:scholarship_histories|string',
+            'scholarship_histories.*.nama_beasiswa' => 'required_with:scholarship_histories|string|max:255',
+            'scholarship_histories.*.periode' => 'required_with:scholarship_histories|string|max:255',
+            'scholarship_histories.*.jumlah' => 'required_with:scholarship_histories|string|max:255',
             'scholarship_histories.*.status' => 'required_with:scholarship_histories|in:Aktif,Selesai',
             'transkrip_nilai' => 'nullable|file|mimes:pdf|max:' . LetterAttachmentDefinitionRegistry::maxKb(ScholarshipApplication::LETTER_TYPE, 'transkrip_nilai'),
             'slip_gaji_ayah' => 'nullable|file|mimes:pdf|max:' . LetterAttachmentDefinitionRegistry::maxKb(ScholarshipApplication::LETTER_TYPE, 'slip_gaji_ayah'),
@@ -742,6 +742,7 @@ class ScholarshipController extends Controller
             'numeric' => ':attribute harus berupa angka.' . $fixInProfile,
             'in' => ':attribute tidak valid.' . $fixInProfile,
             'string' => ':attribute tidak valid.' . $fixInProfile,
+            'max.string' => ':attribute maksimal :max karakter.' . $fixInProfile,
             'array' => ':attribute tidak valid.' . $fixInProfile,
         ];
     }
@@ -795,6 +796,7 @@ class ScholarshipController extends Controller
             'date' => ':attribute harus berupa tanggal yang valid.',
             'in' => ':attribute tidak valid.',
             'string' => ':attribute tidak valid.',
+            'max.string' => ':attribute maksimal :max karakter.',
             'array' => ':attribute tidak valid.',
             'scholarship_histories.max' => 'Riwayat beasiswa maksimal :max data.',
             'file' => ':attribute harus berupa file.',
