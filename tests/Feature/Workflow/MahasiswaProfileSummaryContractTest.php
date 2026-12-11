@@ -150,7 +150,7 @@ class MahasiswaProfileSummaryContractTest extends TestCase
         $detail = $this->actingAs($student, 'sanctum')
             ->getJson("/api/mahasiswa/surat-permohonan-beasiswa/{$beasiswa->id}");
         $detail->assertOk()->assertJsonStructure([
-            'application' => ['student', 'normalized_student', 'mahasiswa_profile'],
+            'application' => ['student', 'mahasiswa_profile', 'user'],
             'profile_summary',
         ]);
         $this->assertCanonicalSummary($detail, $program);

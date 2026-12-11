@@ -93,6 +93,37 @@ class LetterApiRelationTrimmingTest extends TestCase
         }
     }
 
+    public function test_beasiswa_detail_keeps_form_data_without_duplicate_identity_blocks(): void
+    {
+        [$student] = $this->completeMahasiswa([], [
+            'no_hp' => '081234567890',
+            'alamat_asal' => 'Jl. Rumah Asal 1',
+        ]);
+        $application = $this->scholarshipApplication($student, ['scholarship_name' => 'Beasiswa Uji']);
+
+        $response = $this->actingAs($student, 'sanctum')
+            ->getJson("/api/mahasiswa/surat-permohonan-beasiswa/{$application->id}")
+            ->assertOk();
+
+        // Still there: what the detail page and form prefill read.
+        $this->assertSame('081234567890', $response->json('application.mahasiswa_profile.no_hp'));
+        $this->assertSame('Jl. Rumah Asal 1', $response->json('application.mahasiswa_profile.alamat_asal'));
+        $this->assertNotEmpty($response->json('application.student.nim'));
+        $this->assertSame($student->name, $response->json('application.user.name'));
+        $this->assertSame($student->email, $response->json('application.user.email'));
+        $this->assertNotNull($response->json('application.user.study_program.name'));
+        $this->assertNotNull($response->json('application.user.study_program.department.name'));
+        $this->assertNotNull($response->json('application.user.study_program.department.faculty.name'));
+        $this->assertNotNull($response->json('profile_summary.nim'));
+
+        // Gone: the copy of `student` and the user fields the page never reads.
+        $this->assertArrayNotHasKey('normalized_student', $response->json('application'));
+        $this->assertEqualsCanonicalizing(
+            ['id', 'name', 'email', 'study_program_id', 'department_id', 'study_program', 'department'],
+            array_keys($response->json('application.user')),
+        );
+    }
+
     public function test_reviewer_gets_contact_data_but_not_private_student_fields(): void
     {
         [$student, $tendik, $application] = $this->seedMagang();

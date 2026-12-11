@@ -698,7 +698,9 @@ class ScholarshipController extends Controller
             'user.department.faculty',
         ]);
 
-        $payload = $this->profileDataService->applicationPayload($application);
+        $payload = $this->trimMahasiswaApplicationPayload(
+            $this->profileDataService->applicationPayload($application)
+        );
 
         return $this->withSupportingDocumentMetadataPayload(
             $payload,
@@ -707,6 +709,56 @@ class ScholarshipController extends Controller
             $this->attachmentMetadataService,
             $this->retentionSummaryService,
         );
+    }
+
+    /**
+     * Drop duplicated identity data from the Mahasiswa draft/detail payload.
+     * `normalized_student` repeats `student` (which is built from it), and the
+     * FE reads only name, email and the study program / department / faculty
+     * names from `user`; `mahasiswa_profile` and `profile_summary` stay whole.
+     */
+    private function trimMahasiswaApplicationPayload(array $payload): array
+    {
+        unset($payload['normalized_student']);
+
+        if (is_array($payload['user'] ?? null)) {
+            $payload['user'] = $this->onlyKeys($payload['user'], [
+                'id', 'name', 'email', 'study_program_id', 'department_id',
+            ], [
+                'study_program' => fn (array $program) => $this->onlyKeys($program, [
+                    'id', 'code', 'name', 'department_id',
+                ], [
+                    'department' => fn (array $department) => $this->trimDepartment($department),
+                ]),
+                'department' => fn (array $department) => $this->trimDepartment($department),
+            ]);
+        }
+
+        return $payload;
+    }
+
+    private function trimDepartment(array $department): array
+    {
+        return $this->onlyKeys($department, ['id', 'code', 'name', 'faculty_id'], [
+            'faculty' => fn (array $faculty) => $this->onlyKeys($faculty, ['id', 'code', 'name']),
+        ]);
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     * @param  array<string, callable(array): array>  $nested
+     */
+    private function onlyKeys(array $data, array $keys, array $nested = []): array
+    {
+        $result = array_intersect_key($data, array_flip($keys));
+
+        foreach ($nested as $key => $trim) {
+            if (array_key_exists($key, $data)) {
+                $result[$key] = is_array($data[$key]) ? $trim($data[$key]) : $data[$key];
+            }
+        }
+
+        return $result;
     }
 
     private function finalPdfFilename(ScholarshipApplication $application): string
