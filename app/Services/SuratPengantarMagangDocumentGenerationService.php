@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use App\Support\FloatingImageTemplateProcessor;
+use App\Support\MagangGroupTableBuilder;
 use PhpOffice\PhpWord\TemplateProcessor;
 use RuntimeException;
 use ZipArchive;
@@ -65,7 +66,7 @@ class SuratPengantarMagangDocumentGenerationService
         $localPath = null;
 
         try {
-            $templateContent = $this->loadTemplateContent();
+            $templateContent = $this->loadTemplateContent($application->isKelompok());
             $tempDirectory = storage_path('app/temp/surat-pengantar-magang');
             if (!is_dir($tempDirectory) && !mkdir($tempDirectory, 0775, true) && !is_dir($tempDirectory)) {
                 throw new RuntimeException('Unable to create temporary Magang document directory.');
@@ -93,6 +94,9 @@ class SuratPengantarMagangDocumentGenerationService
             $this->assertRequiredTextValues($payload, $phaseFlags);
 
             $templateProcessor = new FloatingImageTemplateProcessor($tempTemplatePath);
+            if ($renderApplication->isKelompok()) {
+                $this->insertGroupTable($templateProcessor, $payload);
+            }
             $this->mapTextPlaceholders($templateProcessor, $payload, $phaseFlags);
             $this->mapImagePlaceholders($templateProcessor, $renderApplication, $phaseFlags, $overrides);
 
@@ -150,20 +154,29 @@ class SuratPengantarMagangDocumentGenerationService
         }
     }
 
-    private function loadTemplateContent(): string
+    /**
+     * Group letters use their own template and never fall back to the
+     * individual one: a missing group template is a clear, fixable error
+     * (refresh it in Super Admin), not a letter with the wrong wording.
+     */
+    private function loadTemplateContent(bool $kelompok = false): string
     {
-        $cachePath = config('surat.template_surat_pengantar_magang_cache_path');
+        $cachePath = config($kelompok
+            ? 'surat.template_surat_pengantar_magang_kelompok_cache_path'
+            : 'surat.template_surat_pengantar_magang_cache_path');
+        $label = $kelompok ? 'Surat Pengantar Magang (Kelompok)' : 'Surat Pengantar Magang';
+
         if (!is_string($cachePath) || !is_file($cachePath) || !is_readable($cachePath)) {
-            throw new RuntimeException('Dokumen Magang tidak dapat dibuat: template cache Surat Pengantar Magang tidak tersedia.');
+            throw new RuntimeException("Dokumen Magang tidak dapat dibuat: template cache {$label} tidak tersedia.");
         }
 
         $content = file_get_contents($cachePath);
         if ($content === false || strlen($content) === 0) {
-            throw new RuntimeException('Dokumen Magang tidak dapat dibuat: template cache Surat Pengantar Magang kosong.');
+            throw new RuntimeException("Dokumen Magang tidak dapat dibuat: template cache {$label} kosong.");
         }
 
         if (!str_starts_with($content, 'PK')) {
-            throw new RuntimeException('Dokumen Magang tidak dapat dibuat: template cache Surat Pengantar Magang bukan DOCX valid.');
+            throw new RuntimeException("Dokumen Magang tidak dapat dibuat: template cache {$label} bukan DOCX valid.");
         }
 
         return $content;
@@ -207,6 +220,38 @@ class SuratPengantarMagangDocumentGenerationService
 
         foreach ($values as $placeholder => $value) {
             $templateProcessor->setValue($placeholder, (string) $value);
+        }
+    }
+
+    /**
+     * Group template: its single ${tabel_anggota} line becomes the member
+     * table.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function insertGroupTable(FloatingImageTemplateProcessor $templateProcessor, array $payload): void
+    {
+        $members = $payload['group']['anggota'] ?? [];
+        if (!is_array($members) || $members === []) {
+            throw new RuntimeException('Dokumen Magang tidak dapat dibuat: anggota kelompok belum diisi.');
+        }
+
+        $student = $payload['student'];
+        $rows = MagangGroupTableBuilder::orderRows(
+            [
+                'nama' => (string) $student['nama'],
+                'nim' => (string) $student['nim'],
+                'prodi' => (string) $student['prodi'],
+            ],
+            array_map(fn (array $member) => [
+                'nama' => (string) ($member['nama'] ?? ''),
+                'nim' => (string) ($member['nim'] ?? ''),
+                'prodi' => (string) ($member['prodi'] ?? ''),
+            ], $members),
+        );
+
+        if (!$templateProcessor->replaceParagraphsBetween('tabel_anggota', 'tabel_anggota', MagangGroupTableBuilder::tableXml($rows), 1)) {
+            throw new RuntimeException('Dokumen Magang tidak dapat dibuat: template Surat Pengantar Magang (Kelompok) tidak memuat ${tabel_anggota} di baris tersendiri.');
         }
     }
 

@@ -24,9 +24,22 @@ class SuratPengantarMagangApplication extends Model
 
     public const STATUSES = LetterWorkflowStatus::ALL;
 
+    public const JENIS_INDIVIDU = 'individu';
+    public const JENIS_KELOMPOK = 'kelompok';
+    public const JENIS_PENGAJUAN = [self::JENIS_INDIVIDU, self::JENIS_KELOMPOK];
+
+    /** Members added on top of the applicant (the applicant is always row 1). */
+    public const MAX_ANGGOTA_TAMBAHAN = 10;
+
+    protected $attributes = [
+        'jenis_pengajuan' => self::JENIS_INDIVIDU,
+    ];
+
     protected $fillable = [
         'user_id',
         'mahasiswa_profile_id',
+        'jenis_pengajuan',
+        'anggota_kelompok',
         'nama_penerima',
         'jabatan_penerima',
         'nama_perusahaan',
@@ -65,6 +78,7 @@ class SuratPengantarMagangApplication extends Model
     ];
 
     protected $casts = [
+        'anggota_kelompok' => 'array',
         'submitted_at' => 'datetime',
         'tgl_mulai' => 'date',
         'tgl_selesai' => 'date',
@@ -76,6 +90,35 @@ class SuratPengantarMagangApplication extends Model
         'student_reviewed_at' => 'datetime',
         'completed_at' => 'datetime',
     ];
+
+    public function isKelompok(): bool
+    {
+        return $this->getAttribute('jenis_pengajuan') === self::JENIS_KELOMPOK;
+    }
+
+    /**
+     * Snapshot of the extra group members (applicant excluded), in the order
+     * they were added.
+     *
+     * @return list<array{nim: string, nama: string, prodi: string, kode_prodi?: string|null}>
+     */
+    public function anggotaKelompok(): array
+    {
+        if (!$this->isKelompok()) {
+            return [];
+        }
+
+        $members = $this->getAttribute('anggota_kelompok');
+
+        // Render/hash snapshots are built with newInstance($raw attributes),
+        // which runs the stored JSON string through the array cast again and
+        // double-encodes it. Unwrap until we reach the list.
+        for ($i = 0; $i < 3 && is_string($members); $i++) {
+            $members = json_decode($members, true);
+        }
+
+        return is_array($members) ? array_values(array_filter($members, 'is_array')) : [];
+    }
 
     public function user()
     {

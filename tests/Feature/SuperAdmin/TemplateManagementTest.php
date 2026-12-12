@@ -55,6 +55,7 @@ class TemplateManagementTest extends TestCase
             'surat-keterangan-aktif',
             'proses-luar-negeri',
             'surat-pengantar-magang',
+            'surat-pengantar-magang-kelompok',
             'surat-tugas',
         ], $templates->keys()->all());
 

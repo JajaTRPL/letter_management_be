@@ -141,6 +141,9 @@ class AppServiceProvider extends ServiceProvider
             return $userId ? $userId.'|'.$request->ip() : $request->ip();
         };
 
+        // Group Magang letters look classmates up by exact NIM; cap it so the
+        // endpoint cannot be used to enumerate students.
+        RateLimiter::for('magang-nim-lookup', fn (Request $request) => Limit::perMinute(20)->by('user:'.($request->user()?->id ?? $request->ip())));
         RateLimiter::for('room-media-upload', fn (Request $request) => Limit::perMinute(20)->by($roomLimiterIdentity($request)));
         RateLimiter::for('room-media-view', fn (Request $request) => Limit::perMinute(120)->by($roomLimiterIdentity($request)));
         RateLimiter::for('room-template', fn (Request $request) => Limit::perMinute(30)->by($roomLimiterIdentity($request)));

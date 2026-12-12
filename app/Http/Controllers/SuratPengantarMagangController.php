@@ -16,6 +16,7 @@ use App\Services\LetterAttachmentRequirementService;
 use App\Services\LetterDocumentAccessService;
 use App\Services\LetterDocumentArtifactService;
 use App\Services\LetterRetentionSummaryService;
+use App\Services\MagangGroupMemberService;
 use App\Services\MahasiswaProfileDataService;
 use App\Services\SuratPengantarMagangPreviewGenerationException;
 use App\Services\SuratPengantarMagangPreviewGenerationService;
@@ -43,7 +44,36 @@ class SuratPengantarMagangController extends Controller
         private MahasiswaProfileDataService $profileDataService,
         private LetterAttachmentMetadataService $attachmentMetadataService,
         private LetterRetentionSummaryService $retentionSummaryService,
+        private MagangGroupMemberService $groupMemberService,
     ) {
+    }
+
+    /**
+     * Group letters: find a fellow student by exact NIM. Returns only what the
+     * letter prints (nama, NIM, prodi), never contact or personal data.
+     */
+    public function lookupNim(Request $request): JsonResponse
+    {
+        $nim = $request->query('nim');
+        if (!is_string($nim) || mb_strlen($nim) > 50) {
+            return response()->json(['message' => 'NIM tidak valid.'], 422);
+        }
+
+        $result = $this->groupMemberService->lookup($nim, Auth::user());
+        if (!$result['ok']) {
+            return response()->json(['message' => $result['message']], 422);
+        }
+
+        $member = $result['member'];
+
+        return response()->json([
+            'member' => [
+                'nim' => $member['nim'],
+                'nama' => $member['nama'],
+                'prodi' => $member['prodi'],
+                'kode_prodi' => $member['kode_prodi'],
+            ],
+        ]);
     }
 
     public function getApplications()
@@ -138,7 +168,12 @@ class SuratPengantarMagangController extends Controller
             );
         }
 
-        $application->update($data);
+        $groupData = $this->groupDataFromRequest($request, $application, false);
+        if ($groupData instanceof JsonResponse) {
+            return $groupData;
+        }
+
+        $application->update(array_merge($data, $groupData));
 
         return response()->json([
             'message' => 'Draft Surat Pengantar Magang berhasil disimpan',
@@ -170,6 +205,21 @@ class SuratPengantarMagangController extends Controller
         );
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        // Group letters: re-read every member from the database right before
+        // the letter is generated, so names and prodi are current and nobody
+        // removed or suspended since the draft slips into the letter.
+        if ($application->isKelompok()) {
+            $resolved = $this->groupMemberService->resolve(
+                array_column($application->anggotaKelompok(), 'nim'),
+                Auth::user(),
+                true,
+            );
+            if ($resolved['errors'] !== []) {
+                return response()->json(['errors' => ['anggota_kelompok' => $resolved['errors']]], 422);
+            }
+            $application->update(['anggota_kelompok' => $resolved['members']]);
         }
 
         $submittedAt = now();
@@ -817,6 +867,57 @@ class SuratPengantarMagangController extends Controller
                 'mahasiswa_profile_id' => $profile->id,
             ]
         );
+    }
+
+    /**
+     * Reads jenis_pengajuan / anggota_kelompok from a draft save. Older
+     * clients that do not send jenis_pengajuan leave both columns untouched.
+     *
+     * @return array<string, mixed>|JsonResponse
+     */
+    private function groupDataFromRequest(
+        Request $request,
+        SuratPengantarMagangApplication $application,
+        bool $requireMembers,
+    ): array|JsonResponse {
+        if (!$request->has('jenis_pengajuan')) {
+            return [];
+        }
+
+        $jenis = $request->input('jenis_pengajuan');
+        if (!in_array($jenis, SuratPengantarMagangApplication::JENIS_PENGAJUAN, true)) {
+            return response()->json([
+                'errors' => ['jenis_pengajuan' => ['Jenis pengajuan harus individu atau kelompok.']],
+            ], 422);
+        }
+
+        if ($jenis === SuratPengantarMagangApplication::JENIS_INDIVIDU) {
+            return [
+                'jenis_pengajuan' => SuratPengantarMagangApplication::JENIS_INDIVIDU,
+                'anggota_kelompok' => null,
+            ];
+        }
+
+        $nims = $request->input('anggota_kelompok');
+        if (is_string($nims)) {
+            $decoded = json_decode($nims, true);
+            $nims = json_last_error() === JSON_ERROR_NONE ? $decoded : null;
+            if ($nims === null && trim((string) $request->input('anggota_kelompok')) !== '') {
+                return response()->json([
+                    'errors' => ['anggota_kelompok' => ['Format anggota kelompok tidak valid.']],
+                ], 422);
+            }
+        }
+
+        $resolved = $this->groupMemberService->resolve($nims, Auth::user(), $requireMembers);
+        if ($resolved['errors'] !== []) {
+            return response()->json(['errors' => ['anggota_kelompok' => $resolved['errors']]], 422);
+        }
+
+        return [
+            'jenis_pengajuan' => SuratPengantarMagangApplication::JENIS_KELOMPOK,
+            'anggota_kelompok' => $resolved['members'],
+        ];
     }
 
     private function applicationRules(bool $hasRegistryProposal = false, array $data = []): array

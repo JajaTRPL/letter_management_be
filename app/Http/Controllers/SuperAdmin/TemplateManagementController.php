@@ -47,6 +47,15 @@ class TemplateManagementController extends Controller
             'template_id_config_key'   => 'template_surat_pengantar_magang_id',
             'cache_path_config_key'    => 'template_surat_pengantar_magang_cache_path',
         ],
+        'surat-pengantar-magang-kelompok' => [
+            'key'                      => 'surat-pengantar-magang-kelompok',
+            'name'                     => 'Surat Pengantar Magang (Kelompok)',
+            'category'                 => 'Surat Magang',
+            'source_type'              => 'google_docs',
+            'can_refresh'              => true,
+            'template_id_config_key'   => 'template_surat_pengantar_magang_kelompok_id',
+            'cache_path_config_key'    => 'template_surat_pengantar_magang_kelompok_cache_path',
+        ],
         'surat-tugas' => [
             'key'                      => 'surat-tugas',
             'name'                     => 'Surat Tugas',

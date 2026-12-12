@@ -624,6 +624,8 @@ Route::middleware('throttle:api')->group(function () {
                 Route::get('/draft', [\App\Http\Controllers\SuratPengantarMagangController::class, 'getDraft']);
                 Route::post('/draft', [\App\Http\Controllers\SuratPengantarMagangController::class, 'saveDraft']);
                 Route::post('/submit', [\App\Http\Controllers\SuratPengantarMagangController::class, 'submitApplication']);
+                Route::get('/lookup-nim', [\App\Http\Controllers\SuratPengantarMagangController::class, 'lookupNim'])
+                    ->middleware('throttle:magang-nim-lookup');
                 Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratPengantarMagangGeneratedPreviewController::class, 'mahasiswa']);
                 Route::get('/{application}/final-download', \App\Http\Controllers\SuratPengantarMagangFinalDownloadController::class);
                 Route::post('/{application}/complete', [\App\Http\Controllers\SuratPengantarMagangController::class, 'complete']);

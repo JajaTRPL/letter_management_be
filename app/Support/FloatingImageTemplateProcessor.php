@@ -124,6 +124,48 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
     }
 
     /**
+     * Replaces the run of body paragraphs from the one holding $startSearch
+     * through the first following one holding $endSearch with $xml (for
+     * example a generated table). Used to swap the single-student
+     * "Nama / NIM / Program Studi / Departemen" lines of the Magang template
+     * for the group member table, so group letters need no second template.
+     *
+     * Returns false and leaves the document untouched when the markup is not
+     * what is expected (missing macros, or more than $maxParagraphs lines).
+     */
+    public function replaceParagraphsBetween(string $startSearch, string $endSearch, string $xml, int $maxParagraphs = 6): bool
+    {
+        $startMacro = static::ensureMacroCompleted($startSearch);
+        $endMacro = static::ensureMacroCompleted($endSearch);
+
+        $startPos = strpos($this->tempDocumentMainPart, $startMacro);
+        if ($startPos === false) {
+            return false;
+        }
+        $endPos = strpos($this->tempDocumentMainPart, $endMacro, $startPos);
+        if ($endPos === false) {
+            return false;
+        }
+
+        $blockStart = $this->paragraphStartBefore($startPos);
+        $blockEnd = strpos($this->tempDocumentMainPart, '</w:p>', $endPos);
+        if ($blockStart === null || $blockEnd === false) {
+            return false;
+        }
+        $blockEnd += strlen('</w:p>');
+
+        $block = substr($this->tempDocumentMainPart, $blockStart, $blockEnd - $blockStart);
+        $paragraphs = substr_count($block, '<w:p>') + substr_count($block, '<w:p ');
+        if ($paragraphs < 1 || $paragraphs > $maxParagraphs || str_contains($block, '<w:tbl')) {
+            return false;
+        }
+
+        $this->tempDocumentMainPart = substr_replace($this->tempDocumentMainPart, $xml, $blockStart, $blockEnd - $blockStart);
+
+        return true;
+    }
+
+    /**
      * The templates put the paraf placeholder on its own line under
      * "NIP. ${nip_kadep}", pushed right with spaces, so the gap to the NIP
      * depends on how long the NIP is. When the placeholder line holds only

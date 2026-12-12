@@ -708,6 +708,21 @@ class LetterDocumentSourceHashService
             'template_marker' => $this->templateMarker('template_surat_pengantar_magang_cache_path'),
         ];
 
+        // Group letters only: individual letters must keep the exact payload
+        // (and therefore source hash) they had before group letters existed,
+        // so artifacts already in review are not regenerated.
+        if ($application->isKelompok()) {
+            $payload['group'] = [
+                'jenis_pengajuan' => SuratPengantarMagangApplication::JENIS_KELOMPOK,
+                'anggota' => array_map(fn (array $member) => [
+                    'nim' => $this->renderText($member['nim'] ?? null),
+                    'nama' => $this->renderText($member['nama'] ?? null),
+                    'prodi' => $this->renderText($member['prodi'] ?? null),
+                ], $application->anggotaKelompok()),
+            ];
+            $payload['template_marker'] = $this->templateMarker('template_surat_pengantar_magang_kelompok_cache_path');
+        }
+
         return $this->sortRecursive($payload);
     }
 

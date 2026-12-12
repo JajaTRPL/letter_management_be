@@ -25,6 +25,14 @@ return [
 
     'template_surat_pengantar_magang_cache_path' => env('TEMPLATE_SURAT_PENGANTAR_MAGANG_CACHE_PATH', storage_path('app/templates/surat_pengantar_magang_template.docx')),
 
+    // Group (kelompok) Surat Pengantar Magang: same placeholders as the
+    // individual template, except the student lines are one ${tabel_anggota}
+    // line that the backend replaces with the member table. Set the Google
+    // Doc ID, then refresh "Surat Pengantar Magang (Kelompok)" in Super Admin.
+    'template_surat_pengantar_magang_kelompok_id' => env('TEMPLATE_SURAT_PENGANTAR_MAGANG_KELOMPOK_ID', '1wH_pfrasgcHFhMnNwHvdzfMx7eZ6QZbj'),
+
+    'template_surat_pengantar_magang_kelompok_cache_path' => env('TEMPLATE_SURAT_PENGANTAR_MAGANG_KELOMPOK_CACHE_PATH', storage_path('app/templates/surat_pengantar_magang_kelompok_template.docx')),
+
     // DORMANT — Surat Tugas template ID, captured here so the rotated ID lives in
     // one canonical place ahead of the S2 standalone Surat Tugas build. NOT wired
     // into MANAGED_TEMPLATES, any service, or runtime, and NOT exported/cached yet.
