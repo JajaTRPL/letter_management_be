@@ -190,7 +190,10 @@ class SuratTugasWorkflowTest extends TestCase
                 'proposal_kegiatan_magang' => UploadedFile::fake()->create('proposal.pdf', 100, 'application/pdf'),
                 'surat_pengantar_magang' => UploadedFile::fake()->create('pengantar.pdf', 100, 'application/pdf'),
             ])
-            ->assertOk();
+            ->assertOk()
+            // Plain Y-m-d, never a UTC timestamp that reads as the day before.
+            ->assertJsonPath('application.tgl_mulai', '2026-06-01')
+            ->assertJsonPath('application.tgl_selesai', '2026-08-31');
         $application = SuratTugasApplication::where('user_id', $student->id)->latest()->firstOrFail();
 
         // 2. Submit.

@@ -75,8 +75,8 @@ class SuratTugasDataContractTest extends TestCase
         }
 
         $casts = $model->getCasts();
-        $this->assertSame('date', $casts['tgl_mulai'] ?? null);
-        $this->assertSame('date', $casts['tgl_selesai'] ?? null);
+        $this->assertSame('date:Y-m-d', $casts['tgl_mulai'] ?? null);
+        $this->assertSame('date:Y-m-d', $casts['tgl_selesai'] ?? null);
         $this->assertSame('datetime', $casts['submitted_at'] ?? null);
         $this->assertSame('datetime', $casts['completed_at'] ?? null);
     }

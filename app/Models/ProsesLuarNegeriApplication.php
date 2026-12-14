@@ -54,7 +54,7 @@ class ProsesLuarNegeriApplication extends Model
     ];
 
     protected $casts = [
-        'tanggal_lahir' => 'date',
+        'tanggal_lahir' => 'date:Y-m-d',
         'submitted_at' => 'datetime',
         'tendik_approved_at' => 'datetime',
         'kaprodi_approved_at' => 'datetime',

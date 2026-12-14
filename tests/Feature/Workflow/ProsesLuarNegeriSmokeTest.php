@@ -34,7 +34,9 @@ class ProsesLuarNegeriSmokeTest extends TestCase
                 'keperluan' => 'Rekomendasi student exchange ke Tokyo',
             ]))
             ->assertOk()
-            ->assertJsonPath('application.status', ProsesLuarNegeriApplication::STATUS_DRAFT);
+            ->assertJsonPath('application.status', ProsesLuarNegeriApplication::STATUS_DRAFT)
+            // Plain Y-m-d: a UTC timestamp made reviewer pages show the day before.
+            ->assertJsonPath('application.tanggal_lahir', '2004-05-04');
 
         $applicationId = $draftResponse->json('application.id');
 

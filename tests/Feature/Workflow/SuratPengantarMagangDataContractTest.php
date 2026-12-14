@@ -59,7 +59,11 @@ class SuratPengantarMagangDataContractTest extends TestCase
                 ['proposal_kegiatan_magang' => UploadedFile::fake()->create('proposal.pdf', 100, 'application/pdf')],
             ))
             ->assertOk()
-            ->assertJsonPath('application.jabatan_penerima', 'Direktur Operasional');
+            ->assertJsonPath('application.jabatan_penerima', 'Direktur Operasional')
+            // Plain Y-m-d: a UTC timestamp ("2026-05-31T17:00:00Z") made the
+            // browser show and re-save the day before.
+            ->assertJsonPath('application.tgl_mulai', '2026-06-01')
+            ->assertJsonPath('application.tgl_selesai', '2026-08-31');
 
         $applicationId = $draft->json('application.id');
 

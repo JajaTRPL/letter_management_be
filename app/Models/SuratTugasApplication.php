@@ -55,8 +55,8 @@ class SuratTugasApplication extends Model
 
     protected $casts = [
         'submitted_at' => 'datetime',
-        'tgl_mulai' => 'date',
-        'tgl_selesai' => 'date',
+        'tgl_mulai' => 'date:Y-m-d',
+        'tgl_selesai' => 'date:Y-m-d',
         'tendik_approved_at' => 'datetime',
         'kaprodi_approved_at' => 'datetime',
         'kadep_approved_at' => 'datetime',

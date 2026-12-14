@@ -25,7 +25,9 @@ class SuratKeteranganAktifSmokeTest extends TestCase
                 'keperluan' => 'Verifikasi status aktif untuk administrasi beasiswa',
             ]))
             ->assertOk()
-            ->assertJsonPath('application.status', SuratKeteranganAktifApplication::STATUS_DRAFT);
+            ->assertJsonPath('application.status', SuratKeteranganAktifApplication::STATUS_DRAFT)
+            // Plain Y-m-d: a UTC timestamp made reviewer pages show the day before.
+            ->assertJsonPath('application.tanggal_lahir', '2004-05-04');
 
         $applicationId = $draftResponse->json('application.id');
 
