@@ -150,6 +150,87 @@ class SuratPengantarMagangGroupTest extends TestCase
             ->assertJsonPath('application.jenis_pengajuan', 'kelompok');
     }
 
+    public function test_revision_of_one_jenis_does_not_block_or_get_overwritten_by_the_other_jenis(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $this->tendikPersuratan([SuratPengantarMagangApplication::LETTER_TYPE]);
+        [$applicant] = $this->completeMahasiswa();
+        [, $memberProfile] = $this->completeMahasiswa();
+        $revision = $this->magangApplication($applicant, [
+            'status' => SuratPengantarMagangApplication::STATUS_REVISION,
+            'jenis_pengajuan' => 'individu',
+            'nama_perusahaan' => 'PT Revisi Individu',
+        ]);
+        $this->attachRegistryDocument($revision, SuratPengantarMagangApplication::LETTER_TYPE, 'proposal');
+
+        // Picking Kelompok does not open the Individu revision.
+        $this->actingAs($applicant, 'sanctum')
+            ->getJson('/api/mahasiswa/surat-pengantar-magang/draft?jenis=kelompok')
+            ->assertOk()
+            ->assertJsonPath('application', null);
+
+        // Saving a Kelompok draft creates a separate letter.
+        $kelompokId = $this->actingAs($applicant, 'sanctum')
+            ->post('/api/mahasiswa/surat-pengantar-magang/draft', array_merge($this->validDraftPayload(), [
+                'nama_perusahaan' => 'PT Kelompok',
+                'proposal_kegiatan_magang' => UploadedFile::fake()->create('proposal.pdf', 100, 'application/pdf'),
+                'jenis_pengajuan' => 'kelompok',
+                'anggota_kelompok' => json_encode([$memberProfile->nim]),
+            ]))
+            ->assertOk()
+            ->assertJsonPath('application.jenis_pengajuan', 'kelompok')
+            ->json('application.id');
+
+        $this->assertNotSame($revision->id, $kelompokId);
+        $revision->refresh();
+        $this->assertSame(SuratPengantarMagangApplication::STATUS_REVISION, $revision->status);
+        $this->assertSame('individu', $revision->jenis_pengajuan);
+        $this->assertSame('PT Revisi Individu', $revision->nama_perusahaan);
+
+        // Each jenis reopens its own letter.
+        $this->actingAs($applicant, 'sanctum')
+            ->getJson('/api/mahasiswa/surat-pengantar-magang/draft?jenis=individu')
+            ->assertOk()
+            ->assertJsonPath('application.id', $revision->id);
+        $this->actingAs($applicant, 'sanctum')
+            ->getJson('/api/mahasiswa/surat-pengantar-magang/draft?jenis=kelompok')
+            ->assertOk()
+            ->assertJsonPath('application.id', $kelompokId);
+
+        // Submitting the Individu revision leaves the Kelompok draft alone, and vice versa.
+        $this->mockMagangPreviewGenerationAlwaysReady();
+        $this->actingAs($applicant, 'sanctum')
+            ->postJson('/api/mahasiswa/surat-pengantar-magang/submit?jenis=individu')
+            ->assertOk()
+            ->assertJsonPath('application.id', $revision->id)
+            ->assertJsonPath('application.status', SuratPengantarMagangApplication::STATUS_SUBMITTED);
+        $this->assertSame(
+            SuratPengantarMagangApplication::STATUS_DRAFT,
+            SuratPengantarMagangApplication::find($kelompokId)->status,
+        );
+
+        $this->actingAs($applicant, 'sanctum')
+            ->postJson('/api/mahasiswa/surat-pengantar-magang/submit?jenis=kelompok')
+            ->assertOk()
+            ->assertJsonPath('application.id', $kelompokId)
+            ->assertJsonPath('application.status', SuratPengantarMagangApplication::STATUS_SUBMITTED);
+    }
+
+    public function test_plain_draft_still_follows_the_chosen_jenis(): void
+    {
+        [$applicant] = $this->completeMahasiswa();
+        $draft = $this->magangApplication($applicant, [
+            'status' => SuratPengantarMagangApplication::STATUS_DRAFT,
+            'jenis_pengajuan' => 'individu',
+        ]);
+
+        $this->actingAs($applicant, 'sanctum')
+            ->getJson('/api/mahasiswa/surat-pengantar-magang/draft?jenis=kelompok')
+            ->assertOk()
+            ->assertJsonPath('application.id', $draft->id);
+    }
+
     public function test_group_validation_limits_duplicates_and_own_nim(): void
     {
         Storage::fake('local');

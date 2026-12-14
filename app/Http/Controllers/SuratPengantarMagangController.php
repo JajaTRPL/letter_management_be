@@ -22,6 +22,7 @@ use App\Services\SuratPengantarMagangPreviewGenerationException;
 use App\Services\SuratPengantarMagangPreviewGenerationService;
 use App\Services\SuratPengantarMagangService;
 use App\Support\LetterAttachmentDefinitionRegistry;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -88,19 +89,16 @@ class SuratPengantarMagangController extends Controller
         ]);
     }
 
-    public function getDraft()
+    public function getDraft(Request $request)
     {
         $user = Auth::user();
         $user->load('studyProgram.department.faculty', 'mahasiswaProfile');
 
-        $application = SuratPengantarMagangApplication::where('user_id', $user->id)
-            ->whereIn('status', [
-                SuratPengantarMagangApplication::STATUS_DRAFT,
-                SuratPengantarMagangApplication::STATUS_REVISION,
-            ])
-            ->with('mahasiswaProfile')
-            ->latest()
-            ->first();
+        $application = $this->findEditableApplication(
+            (int) $user->id,
+            $this->requestedJenis($request->query('jenis')),
+        );
+        $application?->load('mahasiswaProfile');
 
         return response()->json([
             'user' => [
@@ -120,7 +118,9 @@ class SuratPengantarMagangController extends Controller
         LetterAttachmentRequirementService $attachmentRequirementService,
     )
     {
-        $application = $this->getOrCreateDraftApplication();
+        $application = $this->getOrCreateDraftApplication(
+            $this->requestedJenis($request->input('jenis_pengajuan')),
+        );
         $hasRegistryProposal = !in_array(
             'proposal',
             $attachmentRequirementService->missingRequiredDocumentKeys(
@@ -182,18 +182,19 @@ class SuratPengantarMagangController extends Controller
     }
 
     public function submitApplication(
+        Request $request,
         SuratPengantarMagangService $service,
         SuratPengantarMagangPreviewGenerationService $previewGenerationService,
         LetterAttachmentRequirementService $attachmentRequirementService,
     )
     {
-        $application = SuratPengantarMagangApplication::where('user_id', Auth::id())
-            ->whereIn('status', [
-                SuratPengantarMagangApplication::STATUS_DRAFT,
-                SuratPengantarMagangApplication::STATUS_REVISION,
-            ])
-            ->latest()
-            ->firstOrFail();
+        $application = $this->findEditableApplication(
+            (int) Auth::id(),
+            $this->requestedJenis($request->query('jenis')),
+        );
+        if (!$application) {
+            throw (new ModelNotFoundException())->setModel(SuratPengantarMagangApplication::class);
+        }
 
         $applicationData = $application->toArray();
         $validator = Validator::make($applicationData, $this->submissionRules($applicationData));
@@ -841,21 +842,20 @@ class SuratPengantarMagangController extends Controller
         ]);
     }
 
-    private function getOrCreateDraftApplication(): SuratPengantarMagangApplication
+    private function getOrCreateDraftApplication(?string $jenis = null): SuratPengantarMagangApplication
     {
         $user = Auth::user();
         $profile = $user->mahasiswaProfile ?? $user->mahasiswaProfile()->create([]);
 
-        $editableApplication = SuratPengantarMagangApplication::where('user_id', $user->id)
-            ->whereIn('status', [
-                SuratPengantarMagangApplication::STATUS_DRAFT,
-                SuratPengantarMagangApplication::STATUS_REVISION,
-            ])
-            ->latest()
-            ->first();
+        $editableApplication = $this->findEditableApplication((int) $user->id, $jenis);
 
         if ($editableApplication) {
             return $editableApplication;
+        }
+
+        $attributes = ['mahasiswa_profile_id' => $profile->id];
+        if ($jenis !== null) {
+            $attributes['jenis_pengajuan'] = $jenis;
         }
 
         return SuratPengantarMagangApplication::firstOrCreate(
@@ -863,10 +863,43 @@ class SuratPengantarMagangController extends Controller
                 'user_id' => $user->id,
                 'status' => SuratPengantarMagangApplication::STATUS_DRAFT,
             ],
-            [
-                'mahasiswa_profile_id' => $profile->id,
-            ]
+            $attributes,
         );
+    }
+
+    /**
+     * The applicant's editable (draft / revision) letter.
+     *
+     * Without a jenis this is the latest editable letter, as before. With a
+     * jenis, Individu and Kelompok are kept apart so a revision of one type
+     * never blocks or gets overwritten by filing the other type. A plain draft
+     * of the other type still follows the student's choice (unchanged
+     * behaviour); a revision never switches type.
+     */
+    private function findEditableApplication(int $userId, ?string $jenis): ?SuratPengantarMagangApplication
+    {
+        $editable = fn () => SuratPengantarMagangApplication::where('user_id', $userId)
+            ->whereIn('status', [
+                SuratPengantarMagangApplication::STATUS_DRAFT,
+                SuratPengantarMagangApplication::STATUS_REVISION,
+            ]);
+
+        if ($jenis === null) {
+            return $editable()->latest()->first();
+        }
+
+        return $editable()->where('jenis_pengajuan', $jenis)->latest()->first()
+            ?? SuratPengantarMagangApplication::where('user_id', $userId)
+                ->where('status', SuratPengantarMagangApplication::STATUS_DRAFT)
+                ->latest()
+                ->first();
+    }
+
+    private function requestedJenis(mixed $jenis): ?string
+    {
+        return is_string($jenis) && in_array($jenis, SuratPengantarMagangApplication::JENIS_PENGAJUAN, true)
+            ? $jenis
+            : null;
     }
 
     /**
