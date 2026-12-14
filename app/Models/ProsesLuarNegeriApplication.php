@@ -20,6 +20,7 @@ class ProsesLuarNegeriApplication extends Model
     public const STATUS_APPROVED_KAPRODI = LetterWorkflowStatus::APPROVED_KAPRODI;
     public const STATUS_READY_FOR_STUDENT_REVIEW = LetterWorkflowStatus::READY_FOR_STUDENT_REVIEW;
     public const STATUS_COMPLETED = LetterWorkflowStatus::COMPLETED;
+    public const STATUS_CANCELLED = LetterWorkflowStatus::CANCELLED;
     public const LETTER_TYPE = 'proses-luar-negeri';
 
     public const STATUSES = LetterWorkflowStatus::ALL;

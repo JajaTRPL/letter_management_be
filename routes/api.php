@@ -601,6 +601,17 @@ Route::middleware('throttle:api')->group(function () {
                     ->middleware('throttle:room-booking-mutation');
             });
 
+            // The student chooses not to continue a revision (any letter type).
+            Route::post('/letters/{letterType}/{application}/cancel-revision', \App\Http\Controllers\Mahasiswa\LetterRevisionCancellationController::class)
+                ->whereIn('letterType', [
+                    'surat-pengantar-magang',
+                    'surat-tugas',
+                    'surat-keterangan-aktif',
+                    'proses-luar-negeri',
+                    'surat-permohonan-beasiswa',
+                ])
+                ->whereNumber('application');
+
             // Scholarship Application Routes
             foreach (['scholarship', 'surat-permohonan-beasiswa'] as $scholarshipRoutePrefix) {
                 Route::prefix($scholarshipRoutePrefix)->group(function () {

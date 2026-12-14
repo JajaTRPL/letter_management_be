@@ -583,6 +583,8 @@ class NotificationProjector
                 LS::SUBMITTED => $from === LS::REVISION
                     ? $this->writer->resolveBySubject($letterType, $id, [self::LETTER_REVISION_REQUESTED])
                     : null,
+                // The student abandoned the revision: their revision action is retired.
+                LS::CANCELLED => $this->writer->resolveBySubject($letterType, $id, [self::LETTER_REVISION_REQUESTED]),
                 // The student issued/collected the ready document — their own action.
                 LS::COMPLETED => $this->writer->resolveBySubject($letterType, $id, [self::LETTER_READY_FOR_STUDENT]),
                 default => null,

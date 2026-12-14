@@ -403,6 +403,7 @@ class LetterTaskCursorFeedService
             $modelClass::STATUS_APPROVED_TENDIK,
             $modelClass::STATUS_REVISION,
             $modelClass::STATUS_REJECTED,
+            $modelClass::STATUS_CANCELLED,
             $modelClass::STATUS_APPROVED_KAPRODI,
             $modelClass::STATUS_READY_FOR_STUDENT_REVIEW,
             $modelClass::STATUS_COMPLETED,

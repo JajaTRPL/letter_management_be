@@ -328,6 +328,7 @@ class TendikDashboardController extends Controller
             ScholarshipApplication::STATUS_APPROVED_TENDIK,
             ScholarshipApplication::STATUS_REVISION,
             ScholarshipApplication::STATUS_REJECTED,
+            ScholarshipApplication::STATUS_CANCELLED,
             ScholarshipApplication::STATUS_APPROVED_KAPRODI,
             ScholarshipApplication::STATUS_READY_FOR_STUDENT_REVIEW,
             ScholarshipApplication::STATUS_COMPLETED,

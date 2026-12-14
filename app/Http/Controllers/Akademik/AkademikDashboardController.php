@@ -105,6 +105,7 @@ class AkademikDashboardController extends Controller
                         $query->whereIn('status', [
                             $modelClass::STATUS_REVISION,
                             $modelClass::STATUS_REJECTED,
+                            $modelClass::STATUS_CANCELLED,
                         ])->whereNotNull('tendik_approved_at');
                     });
                 }),
@@ -122,6 +123,7 @@ class AkademikDashboardController extends Controller
                         $query->whereIn('status', [
                             $modelClass::STATUS_REVISION,
                             $modelClass::STATUS_REJECTED,
+                            $modelClass::STATUS_CANCELLED,
                         ])->whereNotNull('kaprodi_approved_at');
                     });
                 }),

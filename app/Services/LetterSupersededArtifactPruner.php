@@ -29,6 +29,8 @@ use Throwable;
  * - Rejected (terminal): every generated letter of the application is deleted,
  *   final included, and so are its uploaded supporting documents; all are
  *   marked retention_status=rejected_cleanup.
+ * - Cancelled (terminal, the student abandoned a revision): same cleanup as
+ *   Rejected, marked retention_status=cancelled_cleanup.
  * - Otherwise runs only for statuses that map to a phase (Revision/Draft keep
  *   everything, because the Revision preview falls back to the latest ready one).
  * - Does nothing unless the current phase's newest ready artifact exists on
@@ -41,6 +43,7 @@ class LetterSupersededArtifactPruner
 {
     public const RETENTION_STATUS = 'superseded';
     public const RETENTION_STATUS_REJECTED = 'rejected_cleanup';
+    public const RETENTION_STATUS_CANCELLED = 'cancelled_cleanup';
 
     /** @var array<class-string<Model>, class-string> */
     private const PHASE_RESOLVERS = [
@@ -73,6 +76,12 @@ class LetterSupersededArtifactPruner
         if ($application->getAttribute('status') === LetterWorkflowStatus::REJECTED) {
             return $this->pruneAll($letterType, $applicationId)
                 + $this->pruneRejectedAttachments($letterType, $applicationId);
+        }
+
+        // Cancelled (student abandoned a revision) is terminal too: same cleanup.
+        if ($application->getAttribute('status') === LetterWorkflowStatus::CANCELLED) {
+            return $this->pruneAll($letterType, $applicationId, self::RETENTION_STATUS_CANCELLED)
+                + $this->pruneRejectedAttachments($letterType, $applicationId, self::RETENTION_STATUS_CANCELLED);
         }
 
         $phase = app($resolverClass)->phaseFor($application);
@@ -152,13 +161,16 @@ class LetterSupersededArtifactPruner
         return $files;
     }
 
-    private function pruneAll(string $letterType, int $applicationId): int
-    {
+    private function pruneAll(
+        string $letterType,
+        int $applicationId,
+        string $retentionStatus = self::RETENTION_STATUS_REJECTED,
+    ): int {
         $candidates = $this->rejectedCandidates($letterType, $applicationId);
 
         $pruned = 0;
         foreach ($candidates as $artifact) {
-            if ($this->pruneArtifact($artifact, [], self::RETENTION_STATUS_REJECTED)) {
+            if ($this->pruneArtifact($artifact, [], $retentionStatus)) {
                 $pruned++;
             }
         }
@@ -172,8 +184,11 @@ class LetterSupersededArtifactPruner
      * sit on the registry disk under the document's private prefix, and its
      * checksum must match the stored one. Legacy column files are not touched.
      */
-    private function pruneRejectedAttachments(string $letterType, int $applicationId): int
-    {
+    private function pruneRejectedAttachments(
+        string $letterType,
+        int $applicationId,
+        string $retentionStatus = self::RETENTION_STATUS_REJECTED,
+    ): int {
         $attachments = LetterApplicationAttachment::query()
             ->where('letter_type', $letterType)
             ->where('application_id', $applicationId)
@@ -184,7 +199,7 @@ class LetterSupersededArtifactPruner
         $pruned = 0;
         foreach ($attachments as $attachment) {
             try {
-                if ($this->pruneAttachment($attachment)) {
+                if ($this->pruneAttachment($attachment, $retentionStatus)) {
                     $pruned++;
                 }
             } catch (Throwable $exception) {
@@ -195,8 +210,10 @@ class LetterSupersededArtifactPruner
         return $pruned;
     }
 
-    private function pruneAttachment(LetterApplicationAttachment $attachment): bool
-    {
+    private function pruneAttachment(
+        LetterApplicationAttachment $attachment,
+        string $retentionStatus = self::RETENTION_STATUS_REJECTED,
+    ): bool {
         $definition = LetterAttachmentDefinitionRegistry::document($attachment->letter_type, $attachment->document_key);
         $diskName = is_array($definition) ? ($definition['storage_disk'] ?? null) : null;
         $prefix = is_array($definition) ? ($definition['storage_prefix'] ?? null) : null;
@@ -239,7 +256,7 @@ class LetterSupersededArtifactPruner
 
         $attachment->forceFill([
             'retention_deleted_at' => Carbon::now(),
-            'retention_status' => self::RETENTION_STATUS_REJECTED,
+            'retention_status' => $retentionStatus,
         ])->save();
 
         return true;

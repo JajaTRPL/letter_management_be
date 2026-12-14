@@ -81,6 +81,7 @@ class DashboardController extends Controller
                 ScholarshipApplication::STATUS_DRAFT,
                 ScholarshipApplication::STATUS_COMPLETED,
                 ScholarshipApplication::STATUS_REJECTED,
+                ScholarshipApplication::STATUS_CANCELLED,
             ])
             ->where('submitted_at', '<=', $overdueThreshold)
             ->orderBy('submitted_at', 'desc')
