@@ -783,6 +783,10 @@ class LetterDocumentSourceHashService
     {
         $cachePath = config('surat.' . $cachePathConfigKey);
         if (is_string($cachePath) && is_file($cachePath)) {
+            // PHP caches stat() results per process; without this a long-lived
+            // process (queue worker, tests) keeps seeing the pre-refresh size
+            // and mtime after the template cache is rewritten.
+            clearstatcache(true, $cachePath);
             $size = (int) filesize($cachePath);
             $mtime = (int) filemtime($cachePath);
 

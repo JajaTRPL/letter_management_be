@@ -92,6 +92,79 @@ class SuratPengantarMagangApplication extends Model
         'completed_at' => 'datetime',
     ];
 
+    /**
+     * Address parts the letter template already separates with ", ".
+     */
+    public const ADDRESS_PART_FIELDS = [
+        'alamat_jalan',
+        'alamat_kelurahan',
+        'alamat_kecamatan',
+        'alamat_kota_kabupaten',
+        'alamat_provinsi',
+        'kode_pos',
+    ];
+
+    protected static function booted(): void
+    {
+        // Clean what users type on every save so the stored data, the detail
+        // page and the letter all agree (no ",," or "Yth. Yth.").
+        static::saving(function (self $application): void {
+            foreach (self::ADDRESS_PART_FIELDS as $field) {
+                if ($application->isDirty($field) && $application->getAttribute($field) !== null) {
+                    $application->setAttribute($field, self::cleanAddressPart($application->getAttribute($field)));
+                }
+            }
+
+            if ($application->isDirty('alamat_perusahaan') && $application->getAttribute('alamat_perusahaan') !== null) {
+                $application->setAttribute(
+                    'alamat_perusahaan',
+                    self::cleanComposedAddress($application->getAttribute('alamat_perusahaan')),
+                );
+            }
+
+            if ($application->isDirty('jabatan_penerima') && $application->getAttribute('jabatan_penerima') !== null) {
+                $application->setAttribute(
+                    'jabatan_penerima',
+                    self::cleanJabatanPenerima($application->getAttribute('jabatan_penerima')),
+                );
+            }
+        });
+    }
+
+    /**
+     * The template already puts separators (", ") after each address part, so
+     * strip separators typed at the end of a value ("Kec. Sukasari,").
+     */
+    public static function cleanAddressPart(mixed $value): string
+    {
+        return rtrim(trim((string) $value), " \t\n\r\0\x0B,;");
+    }
+
+    /**
+     * Tidy the one-line company address: ",," -> ",", "Kec. Kec. X" -> "Kec. X",
+     * "Kel. Kel. X" -> "Kel. X", no trailing comma. Mirrors
+     * cleanComposedAddress in the frontend's shared/formatters.ts.
+     */
+    public static function cleanComposedAddress(mixed $value): string
+    {
+        $value = (string) $value;
+        $value = (string) preg_replace('/\s*,(\s*,)+/u', ',', $value);
+        $value = (string) preg_replace('/\bKec\.\s*(?=kec(amatan)?\b)/iu', '', $value);
+        $value = (string) preg_replace('/\bKel\.\s*(?=(kel(urahan)?|desa|ds)\b)/iu', '', $value);
+        $value = (string) preg_replace('/\s{2,}/u', ' ', $value);
+
+        return rtrim(trim($value), " \t\n\r\0\x0B,;");
+    }
+
+    /**
+     * The template already writes "Yth." before the recipient title, so drop a
+     * "Yth." typed at the start ("Yth.Executive ..." / "Yth. Kepala ...").
+     */
+    public static function cleanJabatanPenerima(mixed $value): string
+    {
+        return trim((string) preg_replace('/^(yth\.?\s*)+/i', '', trim((string) $value)));
+    }
+
     public function isKelompok(): bool
     {
         return $this->getAttribute('jenis_pengajuan') === self::JENIS_KELOMPOK;

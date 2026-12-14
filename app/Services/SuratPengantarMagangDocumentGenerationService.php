@@ -198,14 +198,14 @@ class SuratPengantarMagangDocumentGenerationService
             'nomor_surat_pengantar' => $phaseFlags['include_nomor_pengantar']
                 ? $application['nomor_surat_pengantar']
                 : '',
-            'jabatan_penerima' => $application['jabatan_penerima'],
+            'jabatan_penerima' => $this->cleanJabatanPenerima($application['jabatan_penerima']),
             'nama_perusahaan' => $application['nama_perusahaan'],
-            'alamat_jalan' => $application['alamat_jalan'],
-            'alamat_kelurahan' => $application['alamat_kelurahan'],
-            'alamat_kecamatan' => $application['alamat_kecamatan'],
-            'alamat_kota_kabupaten' => $application['alamat_kota_kabupaten'],
-            'alamat_provinsi' => $application['alamat_provinsi'],
-            'kode_pos' => $application['kode_pos'],
+            'alamat_jalan' => $this->cleanAddressPart($application['alamat_jalan']),
+            'alamat_kelurahan' => $this->cleanAddressPart($application['alamat_kelurahan']),
+            'alamat_kecamatan' => $this->cleanAddressPart($application['alamat_kecamatan']),
+            'alamat_kota_kabupaten' => $this->cleanAddressPart($application['alamat_kota_kabupaten']),
+            'alamat_provinsi' => $this->cleanAddressPart($application['alamat_provinsi']),
+            'kode_pos' => $this->cleanAddressPart($application['kode_pos']),
             'nama' => $student['nama'],
             'nim' => $student['nim'],
             'prodi' => $student['prodi'],
@@ -221,6 +221,20 @@ class SuratPengantarMagangDocumentGenerationService
         foreach ($values as $placeholder => $value) {
             $templateProcessor->setValue($placeholder, (string) $value);
         }
+    }
+
+    /**
+     * Also applied at render time so rows saved before the model started
+     * cleaning on save still render without ",".
+     */
+    private function cleanAddressPart(mixed $value): string
+    {
+        return SuratPengantarMagangApplication::cleanAddressPart($value);
+    }
+
+    private function cleanJabatanPenerima(mixed $value): string
+    {
+        return SuratPengantarMagangApplication::cleanJabatanPenerima($value);
     }
 
     /**
