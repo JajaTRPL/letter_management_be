@@ -15,20 +15,16 @@ use App\Services\AcademicSignatoryService;
 use App\Services\MahasiswaProfileDataService;
 use App\Services\PasswordCredentialService;
 use App\Services\PasFotoNormalizer;
+use App\Services\ProfileAssetStorage;
 use App\Support\SignatureImageNormalizer;
 
 class ProfileController extends Controller
 {
-    private const PROFILE_ASSET_PREFIXES = [
-        'profiles/fotos/',
-        'profiles/signatures/',
-        'signatures/',
-    ];
-
     public function __construct(
         private MahasiswaProfileDataService $profileDataService,
         private PasFotoNormalizer $pasFotoNormalizer,
         private PasswordCredentialService $passwordCredentials,
+        private ProfileAssetStorage $profileAssets,
     ) {
     }
 
@@ -189,125 +185,16 @@ class ProfileController extends Controller
         ];
     }
 
-    private function publicDiskPath(?string $filePath): ?string
-    {
-        $filePath = trim((string) $filePath);
-        if ($filePath === '') {
-            return null;
-        }
-
-        $filePath = str_replace('\\', '/', $filePath);
-        $parts = parse_url($filePath);
-        if ($parts === false) {
-            return null;
-        }
-
-        if (isset($parts['scheme']) || isset($parts['host'])) {
-            if (!$this->isLocalAppUrl($parts)) {
-                return null;
-            }
-
-            $path = $parts['path'] ?? '';
-        } else {
-            $path = $filePath;
-        }
-
-        $path = str_replace('\\', '/', $path);
-        for ($i = 0; $i < 3; $i++) {
-            $decoded = rawurldecode($path);
-            if ($decoded === $path) {
-                break;
-            }
-            $path = $decoded;
-        }
-
-        $path = ltrim($path, '/');
-
-        if (str_starts_with($path, 'storage/')) {
-            $path = substr($path, strlen('storage/'));
-        }
-
-        if (str_starts_with($path, 'api/storage/')) {
-            $path = substr($path, strlen('api/storage/'));
-        }
-
-        $segments = array_values(array_filter(explode('/', $path), 'strlen'));
-        if (
-            $path === ''
-            || str_contains($path, "\0")
-            || in_array('.', $segments, true)
-            || in_array('..', $segments, true)
-            || $this->isConfiguredGlobalParafPath($path)
-        ) {
-            return null;
-        }
-
-        foreach (self::PROFILE_ASSET_PREFIXES as $prefix) {
-            if (str_starts_with($path, $prefix)) {
-                return $path;
-            }
-        }
-
-        return null;
-    }
-
-    private function isLocalAppUrl(array $urlParts): bool
-    {
-        $host = $urlParts['host'] ?? null;
-        if (!$host) {
-            return false;
-        }
-
-        $scheme = strtolower((string) ($urlParts['scheme'] ?? ''));
-        if ($scheme !== '' && !in_array($scheme, ['http', 'https'], true)) {
-            return false;
-        }
-
-        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
-        if (!$appHost) {
-            return false;
-        }
-
-        return strcasecmp($host, $appHost) === 0;
-    }
-
-    private function isConfiguredGlobalParafPath(string $diskPath): bool
-    {
-        $configured = config('surat.global_paraf_path');
-        if (!is_string($configured) || trim($configured) === '') {
-            return false;
-        }
-
-        $configuredPath = str_replace('\\', '/', trim($configured));
-        $parts = parse_url($configuredPath);
-        if ($parts === false) {
-            return false;
-        }
-
-        $configuredPath = $parts['path'] ?? $configuredPath;
-        $configuredPath = ltrim(str_replace('\\', '/', $configuredPath), '/');
-
-        if (str_starts_with($configuredPath, 'storage/')) {
-            $configuredPath = substr($configuredPath, strlen('storage/'));
-        }
-
-        if (str_starts_with($configuredPath, 'api/storage/')) {
-            $configuredPath = substr($configuredPath, strlen('api/storage/'));
-        }
-
-        return $configuredPath !== '' && $configuredPath === $diskPath;
-    }
-
     private function deleteReplacedProfileFile(array $replacement, User $user): void
     {
-        $oldPath = $this->publicDiskPath($replacement['old'] ?? null);
-        $newPath = $this->publicDiskPath($replacement['new'] ?? null);
+        $oldPath = $this->profileAssets->diskPath($replacement['old'] ?? null);
+        $newPath = $this->profileAssets->diskPath($replacement['new'] ?? null);
 
         if (!$oldPath || ($newPath && $oldPath === $newPath)) {
             return;
         }
 
-        if ($this->profileAssetPathIsStillReferenced($oldPath, $user)) {
+        if ($this->profileAssets->isReferenced($oldPath)) {
             Log::warning('Skipped deleting profile file still referenced by another profile asset.', [
                 'user_id' => $user->id,
                 'disk_path' => $oldPath,
@@ -316,100 +203,12 @@ class ProfileController extends Controller
             return;
         }
 
-        $this->deletePublicFile($oldPath, $user->id);
-    }
-
-    private function profileAssetPathIsStillReferenced(string $diskPath, User $user): bool
-    {
-        $candidates = $this->storageValueCandidates($diskPath);
-
-        $otherUserReference = User::where('id', '<>', $user->id)
-            ->where(function ($query) use ($candidates) {
-                $query->whereIn('photo_path', $candidates)
-                    ->orWhereIn('signature_path', $candidates);
-            })
-            ->exists();
-
-        if ($otherUserReference) {
-            return true;
-        }
-
-        $currentUserOtherFieldReference = User::whereKey($user->id)
-            ->where(function ($query) use ($candidates) {
-                $query->whereIn('photo_path', $candidates)
-                    ->orWhereIn('signature_path', $candidates);
-            })
-            ->exists();
-
-        if ($currentUserOtherFieldReference) {
-            return true;
-        }
-
-        return MahasiswaProfile::where('user_id', '<>', $user->id)
-            ->where(function ($query) use ($candidates) {
-                $query->whereIn('pas_foto_path', $candidates)
-                    ->orWhereIn('tanda_tangan_path', $candidates);
-            })
-            ->exists()
-            || MahasiswaProfile::where('user_id', $user->id)
-                ->where(function ($query) use ($candidates) {
-                    $query->whereIn('pas_foto_path', $candidates)
-                        ->orWhereIn('tanda_tangan_path', $candidates);
-                })
-                ->exists();
-    }
-
-    private function storageValueCandidates(string $diskPath): array
-    {
-        $storageUrl = Storage::url($diskPath);
-        $appUrl = rtrim((string) config('app.url'), '/');
-
-        $candidates = [
-            $diskPath,
-            $storageUrl,
-            ltrim($storageUrl, '/'),
-            '/api/storage/' . ltrim($diskPath, '/'),
-            'api/storage/' . ltrim($diskPath, '/'),
-        ];
-
-        if ($appUrl !== '') {
-            $candidates[] = $appUrl . $storageUrl;
-            $candidates[] = $appUrl . '/api/storage/' . ltrim($diskPath, '/');
-        }
-
-        return array_values(array_unique($candidates));
+        $this->profileAssets->deleteFile($oldPath, $user->id);
     }
 
     private function deletePublicFile(?string $filePath, ?int $userId = null): void
     {
-        $path = $this->publicDiskPath($filePath);
-
-        if (!$path) {
-            if ($filePath) {
-                Log::warning('Skipped deleting profile file outside allowed storage paths.', [
-                    'user_id' => $userId,
-                    'file_path' => $filePath,
-                ]);
-            }
-            return;
-        }
-
-        try {
-            if (Storage::disk('public')->exists($path) && !Storage::disk('public')->delete($path)) {
-                Log::warning('Failed to delete profile file.', [
-                    'user_id' => $userId,
-                    'file_path' => $filePath,
-                    'disk_path' => $path,
-                ]);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Exception while deleting profile file.', [
-                'user_id' => $userId,
-                'file_path' => $filePath,
-                'disk_path' => $path,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $this->profileAssets->deleteFile($filePath, $userId);
     }
 
     /**

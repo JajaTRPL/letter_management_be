@@ -643,7 +643,18 @@ class UserController extends Controller
         }
 
         $targetEmail = $user->email;
+        $deletedUserId = (int) $user->id;
+
+        // Read the photo / signature paths first: deleting the user cascades
+        // mahasiswa_profiles away. Files are removed only after the delete has
+        // gone through, so a failed delete never leaves an account without its
+        // assets.
+        $profileAssets = app(\App\Services\ProfileAssetStorage::class);
+        $storedAssetPaths = $profileAssets->storedPathsFor($user);
+
         $user->delete();
+
+        $profileAssets->purgeDeletedUserAssets($deletedUserId, $storedAssetPaths);
 
         // LOG ACTION
         ActivityLogService::log('Hapus User', $targetEmail, 'Menghapus user permanen.');
