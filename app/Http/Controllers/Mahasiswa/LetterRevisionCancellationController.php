@@ -8,6 +8,7 @@ use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Services\LetterDocumentAccessService;
 use App\Support\LetterWorkflowStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,7 @@ class LetterRevisionCancellationController extends Controller
     private const MODELS = [
         SuratPengantarMagangApplication::LETTER_TYPE => SuratPengantarMagangApplication::class,
         SuratTugasApplication::LETTER_TYPE => SuratTugasApplication::class,
+        SuratIzinPenelitianApplication::LETTER_TYPE => SuratIzinPenelitianApplication::class,
         SuratKeteranganAktifApplication::LETTER_TYPE => SuratKeteranganAktifApplication::class,
         ProsesLuarNegeriApplication::LETTER_TYPE => ProsesLuarNegeriApplication::class,
         ScholarshipApplication::LETTER_TYPE => ScholarshipApplication::class,

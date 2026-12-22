@@ -55,6 +55,7 @@ class TemplatePlaceholderContractTest extends TestCase
             'surat-keterangan-aktif' => ['nomor_surat_aktif'],
             'proses-luar-negeri' => ['nomor_surat_luar_negeri'],
             'surat-tugas' => ['nomor_surat_tugas'],
+            'surat-izin-penelitian' => ['nomor_surat_penelitian'],
         ];
 
         foreach (FinalTemplatePlaceholderContracts::all() as $key => $contract) {

@@ -7,6 +7,7 @@ use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Models\SuratIzinPenelitianApplication;
 
 class LetterAttachmentDefinitionRegistry
 {
@@ -134,6 +135,10 @@ class LetterAttachmentDefinitionRegistry
             ],
             SuratKeteranganAktifApplication::LETTER_TYPE => [
                 'application_model' => SuratKeteranganAktifApplication::class,
+                'documents' => [],
+            ],
+            SuratIzinPenelitianApplication::LETTER_TYPE => [
+                'application_model' => SuratIzinPenelitianApplication::class,
                 'documents' => [],
             ],
             ProsesLuarNegeriApplication::LETTER_TYPE => [

@@ -7,6 +7,7 @@ use App\Models\ProsesLuarNegeriApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Support\LetterTypeRegistry;
 use App\Support\Workflow\LetterReviewStageClock;
 use Illuminate\Database\Eloquent\Model;
@@ -34,26 +35,28 @@ class LetterTaskFeedService
         return LetterReviewStageClock::waitingSince($task, (string) $task->getAttribute('status'))
             ?? Carbon::parse($task->getAttribute('created_at'));
     }
-    public function combinedTendikRows($scholarshipTasks, $magangTasks, $aktifTasks = null, $prosesLuarNegeriTasks = null, $suratTugasTasks = null): Collection
+    public function combinedTendikRows($scholarshipTasks, $magangTasks, $aktifTasks = null, $prosesLuarNegeriTasks = null, $suratTugasTasks = null, $izinPenelitianTasks = null): Collection
     {
         return $this->tendikScholarshipRows($scholarshipTasks)
             ->merge($this->tendikMagangRows($magangTasks))
             ->merge($this->tendikAktifRows($aktifTasks ?? collect()))
             ->merge($this->tendikProsesLuarNegeriRows($prosesLuarNegeriTasks ?? collect()))
             ->merge($this->tendikSuratTugasRows($suratTugasTasks ?? collect()))
+            ->merge($this->tendikSuratIzinPenelitianRows($izinPenelitianTasks ?? collect()))
             ->sortByDesc('_sort_at')
             ->take(100)
             ->map(fn (array $task): array => $this->withoutSortFields($task))
             ->values();
     }
 
-    public function combinedAkademikRows($scholarshipTasks, $magangTasks, $aktifTasks = null, $prosesLuarNegeriTasks = null, $suratTugasTasks = null): Collection
+    public function combinedAkademikRows($scholarshipTasks, $magangTasks, $aktifTasks = null, $prosesLuarNegeriTasks = null, $suratTugasTasks = null, $izinPenelitianTasks = null): Collection
     {
         return $this->akademikScholarshipRows($scholarshipTasks)
             ->merge($this->akademikMagangRows($magangTasks))
             ->merge($this->akademikAktifRows($aktifTasks ?? collect()))
             ->merge($this->akademikProsesLuarNegeriRows($prosesLuarNegeriTasks ?? collect()))
             ->merge($this->akademikSuratTugasRows($suratTugasTasks ?? collect()))
+            ->merge($this->akademikSuratIzinPenelitianRows($izinPenelitianTasks ?? collect()))
             ->sortByDesc('sort_timestamp')
             ->map(fn (array $task): array => $this->withoutSortFields($task))
             ->values();
@@ -101,6 +104,16 @@ class LetterTaskFeedService
     public function tendikSuratTugasRows($tasks): Collection
     {
         return collect($tasks)->map(fn (SuratTugasApplication $task): array => $this->tendikSuratTugasRow($task));
+    }
+
+    public function tendikSuratIzinPenelitianRows($tasks): Collection
+    {
+        return collect($tasks)->map(fn (SuratIzinPenelitianApplication $task): array => $this->tendikSuratIzinPenelitianRow($task));
+    }
+
+    public function akademikSuratIzinPenelitianRows($tasks): Collection
+    {
+        return collect($tasks)->map(fn (SuratIzinPenelitianApplication $task): array => $this->akademikSuratIzinPenelitianRow($task));
     }
 
     public function akademikScholarshipRows($tasks): Collection
@@ -224,6 +237,26 @@ class LetterTaskFeedService
             'letter_label' => $metadata['letter_label'],
             'category' => $metadata['category'],
             'status' => $task->status === SuratTugasApplication::STATUS_SUBMITTED ? 'Menunggu Verifikasi' : $task->status,
+            'is_overdue' => $task->submitted_at && $task->submitted_at->diffInHours(now()) > 24,
+            'docx_url' => null,
+            '_sort_at' => $task->submitted_at ?? $task->created_at,
+        ], $this->actorFields($task));
+    }
+
+    public function tendikSuratIzinPenelitianRow(SuratIzinPenelitianApplication $task): array
+    {
+        $metadata = $this->metadataFor(SuratIzinPenelitianApplication::LETTER_TYPE);
+
+        return array_merge([
+            'id' => $task->id,
+            'submitted_at' => $this->formatDate($task->submitted_at ?? $task->created_at),
+            'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? ($task->mahasiswaProfile?->user?->name ?? $task->user?->name ?? '-'),
+            'nim' => $task->mahasiswaProfile?->nim ?? '-',
+            'type' => $metadata['letter_label'],
+            'letter_type' => SuratIzinPenelitianApplication::LETTER_TYPE,
+            'letter_label' => $metadata['letter_label'],
+            'category' => $metadata['category'],
+            'status' => $task->status === SuratIzinPenelitianApplication::STATUS_SUBMITTED ? 'Menunggu Verifikasi' : $task->status,
             'is_overdue' => $task->submitted_at && $task->submitted_at->diffInHours(now()) > 24,
             'docx_url' => null,
             '_sort_at' => $task->submitted_at ?? $task->created_at,
@@ -387,6 +420,27 @@ class LetterTaskFeedService
         ], $this->actorFields($task), $this->academicActorFields($task));
     }
 
+    public function akademikSuratIzinPenelitianRow(SuratIzinPenelitianApplication $task): array
+    {
+        $metadata = $this->metadataFor(SuratIzinPenelitianApplication::LETTER_TYPE);
+
+        return array_merge([
+            'id' => $task->id,
+            'submitted_at' => $this->formatDate($this->stageEntryAt($task)),
+            'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? $task->user?->name,
+            'nim' => $task->mahasiswaProfile?->nim,
+            'type' => $metadata['letter_label'],
+            'letter_type' => SuratIzinPenelitianApplication::LETTER_TYPE,
+            'letter_label' => $metadata['letter_label'],
+            'category' => $metadata['category'],
+            'status' => $task->status,
+            'docx_url' => null,
+            'action_at' => $this->formatNullableDate($this->actionTimestamp($task)),
+            'is_overdue' => $this->stageEntryAt($task)->diffInHours(now()) > 24,
+            'sort_timestamp' => $this->stageEntryAt($task)->timestamp,
+        ], $this->actorFields($task), $this->academicActorFields($task));
+    }
+
     private function metadataFor(string $letterType): array
     {
         foreach (LetterTypeRegistry::all() as $type) {
@@ -455,6 +509,7 @@ class LetterTaskFeedService
             $task instanceof SuratKeteranganAktifApplication => $this->tendikAktifRow($task),
             $task instanceof ProsesLuarNegeriApplication => $this->tendikProsesLuarNegeriRow($task),
             $task instanceof SuratTugasApplication => $this->tendikSuratTugasRow($task),
+            $task instanceof SuratIzinPenelitianApplication => $this->tendikSuratIzinPenelitianRow($task),
         };
     }
 
@@ -466,6 +521,7 @@ class LetterTaskFeedService
             $task instanceof SuratKeteranganAktifApplication => $this->akademikAktifRow($task),
             $task instanceof ProsesLuarNegeriApplication => $this->akademikProsesLuarNegeriRow($task),
             $task instanceof SuratTugasApplication => $this->akademikSuratTugasRow($task),
+            $task instanceof SuratIzinPenelitianApplication => $this->akademikSuratIzinPenelitianRow($task),
         };
     }
 

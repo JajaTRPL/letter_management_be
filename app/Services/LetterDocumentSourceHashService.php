@@ -6,6 +6,7 @@ use App\Models\AcademicPeriod;
 use App\Models\LetterDocumentArtifact;
 use App\Models\ProsesLuarNegeriApplication;
 use App\Models\ScholarshipApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
@@ -29,6 +30,7 @@ class LetterDocumentSourceHashService
     private const PLN_RENDER_PROFILE = 'pln-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
     private const MAGANG_RENDER_PROFILE = 'magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
     private const SURAT_TUGAS_RENDER_PROFILE = 'surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
+    private const SURAT_IZIN_PENELITIAN_RENDER_PROFILE = 'surat-izin-penelitian-docx-gotenberg-v1-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
 
     public function __construct(
         private ?AcademicSignatoryService $signatoryService = null,
@@ -269,6 +271,197 @@ class LetterDocumentSourceHashService
     }
 
     private function resolveSuratTugasTanggalSurat(SuratTugasApplication $application, string $phase): mixed
+    {
+        if ($phase === LetterDocumentArtifact::PHASE_TENDIK_REVIEW) {
+            return $application->getAttribute('submitted_at')
+                ?? $application->getAttribute('created_at')
+                ?? Carbon::now();
+        }
+
+        return $application->getAttribute('tendik_approved_at')
+            ?? $application->getAttribute('submitted_at')
+            ?? $application->getAttribute('created_at')
+            ?? Carbon::now();
+    }
+
+    /**
+     * @param array{include_nomor_penelitian: bool, include_paraf_penelitian: bool, include_kadep_ttd_penelitian: bool} $phaseFlags
+     * @param array<string, mixed> $pendingOverrides
+     */
+    public function hashForSuratIzinPenelitian(
+        SuratIzinPenelitianApplication $application,
+        string $phase,
+        array $phaseFlags,
+        array $pendingOverrides = [],
+    ): string {
+        $payload = $this->canonicalSuratIzinPenelitianPayload($application, $phase, $phaseFlags, $pendingOverrides);
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) {
+            throw new \RuntimeException('Failed to encode Surat Izin Penelitian source-hash payload.');
+        }
+
+        return hash('sha256', $encoded);
+    }
+
+    /**
+     * Canonical Surat Izin Penelitian payload: only the fields its template
+     * renders, so changing anything else never regenerates the letter.
+     *
+     * @param array{include_nomor_penelitian: bool, include_paraf_penelitian: bool, include_kadep_ttd_penelitian: bool} $phaseFlags
+     * @param array<string, mixed> $pendingOverrides
+     * @return array<string, mixed>
+     */
+    public function canonicalSuratIzinPenelitianPayload(
+        SuratIzinPenelitianApplication $application,
+        string $phase,
+        array $phaseFlags,
+        array $pendingOverrides = [],
+    ): array {
+        $application = $this->suratIzinPenelitianApplicationSnapshot($application, $pendingOverrides);
+        $application->loadMissing([
+            'user.studyProgram.department.faculty',
+            'user.department.faculty',
+            'mahasiswaProfile',
+        ]);
+
+        $studentData = $this->profileDataService->forApplication($application);
+        $officialKadep = $this->officialKadepForPayload($application, $pendingOverrides);
+        $departmentDisplay = $this->renderText($studentData['department_display'] ?? null);
+        $renderedDepartmentName = $this->signatoryService->academicOfficeUnitName('kadep', $departmentDisplay);
+        $renderedTanggalSurat = $this->normalizeRenderedDate(
+            $pendingOverrides['tanggal_surat'] ?? $this->resolveSuratIzinPenelitianTanggalSurat($application, $phase),
+        );
+        $includesParaf = ($phaseFlags['include_paraf_penelitian'] ?? false);
+        $includesKadepTtd = ($phaseFlags['include_kadep_ttd_penelitian'] ?? false);
+
+        $text = fn (string $attribute): string => $this->renderText($application->getAttribute($attribute));
+        $address = fn (string $attribute): string => $this->renderText(
+            SuratIzinPenelitianApplication::cleanAddressPart($application->getAttribute($attribute)),
+        );
+
+        $payload = [
+            'letter_type' => SuratIzinPenelitianApplication::LETTER_TYPE,
+            'application' => [
+                'id' => $application->getKey(),
+                'nomor_surat' => ($phaseFlags['include_nomor_penelitian'] ?? false)
+                    ? $text('nomor_surat')
+                    : null,
+                'nama_penerima' => $this->renderText(
+                    SuratIzinPenelitianApplication::cleanNamaPenerima($application->getAttribute('nama_penerima')),
+                ),
+                'jabatan_penerima' => $text('jabatan_penerima'),
+                'nama_instansi' => $text('nama_instansi'),
+                'alamat_jalan' => $address('alamat_jalan'),
+                'alamat_kelurahan' => $address('alamat_kelurahan'),
+                'alamat_kecamatan' => $address('alamat_kecamatan'),
+                'alamat_kota_kabupaten' => $address('alamat_kota_kabupaten'),
+                'alamat_provinsi' => $address('alamat_provinsi'),
+                'kode_pos' => $address('kode_pos'),
+                'objek_penelitian' => $this->renderText(
+                    SuratIzinPenelitianApplication::cleanSentenceFragment($application->getAttribute('objek_penelitian')),
+                ),
+                'judul_proyek_akhir' => $this->renderText(
+                    SuratIzinPenelitianApplication::cleanJudul($application->getAttribute('judul_proyek_akhir')),
+                ),
+                'data_dibutuhkan' => $this->renderText(
+                    SuratIzinPenelitianApplication::cleanSentenceFragment($application->getAttribute('data_dibutuhkan')),
+                ),
+            ],
+            'student' => [
+                'nama' => $this->renderText($studentData['name'] ?? null),
+                'nim' => $this->renderText($studentData['nim'] ?? null),
+                'prodi' => $this->renderText($studentData['program_studi_display'] ?? null),
+                'kode_prodi' => $this->renderText($studentData['study_program_code'] ?? null),
+                'departemen' => $renderedDepartmentName,
+                'study_program_id' => $studentData['study_program_id'] ?? null,
+                'department_id' => $studentData['department_id'] ?? null,
+                'faculty_id' => $studentData['faculty_id'] ?? null,
+            ],
+            'research' => [
+                'dosen_pembimbing' => $text('dosen_pembimbing'),
+                'tgl_mulai' => $this->normalizeExplicitRenderedDate($application->getAttribute('tgl_mulai')),
+                'tgl_selesai' => $this->normalizeExplicitRenderedDate($application->getAttribute('tgl_selesai')),
+            ],
+            'phase' => $phase,
+            'phase_flags' => $this->normalizeSuratIzinPenelitianFlags($phaseFlags),
+            'rendered' => [
+                'profile' => self::SURAT_IZIN_PENELITIAN_RENDER_PROFILE,
+                'tanggal_surat' => $renderedTanggalSurat,
+                'jabatan_kadep' => $this->signatoryService->academicOfficeRoleTitle('kadep'),
+                'departemen' => $renderedDepartmentName,
+                'nama_kadep' => $this->renderText($officialKadep?->getAttribute('name')),
+                'nip_kadep' => $this->signatoryService->nipLikeValue($officialKadep),
+            ],
+            'signatory' => [
+                'kadep_signature' => $includesKadepTtd
+                    ? $this->publicImageMarker($this->signatoryService->signaturePath($officialKadep), 'missing:kadep_signature')
+                    : null,
+                'paraf' => $includesParaf
+                    ? $this->prodiParafMarker($application, 'missing:paraf')
+                    : null,
+            ],
+            'template_marker' => $this->templateMarker('template_surat_izin_penelitian_cache_path'),
+        ];
+
+        return $this->sortRecursive($payload);
+    }
+
+    private function normalizeSuratIzinPenelitianFlags(array $flags): array
+    {
+        $known = ['include_nomor_penelitian', 'include_paraf_penelitian', 'include_kadep_ttd_penelitian'];
+        $out = [];
+        foreach ($known as $key) {
+            $out[$key] = (bool) ($flags[$key] ?? false);
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    private function suratIzinPenelitianApplicationSnapshot(
+        SuratIzinPenelitianApplication $application,
+        array $overrides,
+    ): SuratIzinPenelitianApplication {
+        $snapshot = $application->newInstance($application->getAttributes(), true);
+        $snapshot->setAttribute($application->getKeyName(), $application->getKey());
+        $snapshot->exists = $application->exists;
+        $snapshot->setRelations($application->getRelations());
+
+        foreach ([
+            'status',
+            'nomor_surat',
+            'nama_penerima',
+            'jabatan_penerima',
+            'nama_instansi',
+            'alamat_jalan',
+            'alamat_kelurahan',
+            'alamat_kecamatan',
+            'alamat_kota_kabupaten',
+            'alamat_provinsi',
+            'kode_pos',
+            'objek_penelitian',
+            'judul_proyek_akhir',
+            'dosen_pembimbing',
+            'tgl_mulai',
+            'tgl_selesai',
+            'data_dibutuhkan',
+            'submitted_at',
+            'tendik_approved_at',
+            'tendik_approved_by',
+            'kaprodi_approved_at',
+            'kaprodi_approved_by',
+            'kadep_approved_at',
+            'kadep_approved_by',
+        ] as $attribute) {
+            if (array_key_exists($attribute, $overrides)) {
+                $snapshot->setAttribute($attribute, $overrides[$attribute]);
+            }
+        }
+
+        return $snapshot;
+    }
+
+    private function resolveSuratIzinPenelitianTanggalSurat(SuratIzinPenelitianApplication $application, string $phase): mixed
     {
         if ($phase === LetterDocumentArtifact::PHASE_TENDIK_REVIEW) {
             return $application->getAttribute('submitted_at')

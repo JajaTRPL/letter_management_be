@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ScholarshipApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Models\SuratTugasApplication;
 use Illuminate\Support\Facades\Cache;
 
@@ -40,6 +41,8 @@ class SuratAnalyticsService
         // approval chain. Replaced automatically by the live per-type average
         // once enough Completed Surat Tugas rows exist (see calculateDurations).
         'surat-tugas' => '2–5 Hari Kerja',
+        // Same Tendik → Kaprodi → Kadep chain as Surat Tugas.
+        'surat-izin-penelitian' => '2–5 Hari Kerja',
     ];
 
     /**
@@ -68,7 +71,8 @@ class SuratAnalyticsService
         // merged into one type-keyed collection so the loop below treats every
         // letter type identically.
         $recentResults = collect($this->queryCompletedDurations(now()->subDays(30)))
-            ->merge($this->queryCompletedSuratTugasDurations(now()->subDays(30)));
+            ->merge($this->queryCompletedSuratTugasDurations(now()->subDays(30)))
+            ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, now()->subDays(30)));
 
         // Pass 2: Query ALL history (only used as fallback)
         $allResults = null;
@@ -95,7 +99,8 @@ class SuratAnalyticsService
             // Fallback: try ALL historical data for this type
             if ($allResults === null) {
                 $allResults = collect($this->queryCompletedDurations(null))
-                    ->merge($this->queryCompletedSuratTugasDurations(null));
+                    ->merge($this->queryCompletedSuratTugasDurations(null))
+                    ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, null));
             }
 
             $allGroup = $allResults->get($type);
@@ -158,6 +163,36 @@ class SuratAnalyticsService
      * @param \Carbon\Carbon|null $since
      * @return \Illuminate\Support\Collection
      */
+    /**
+     * Live durations for a standalone letter table (same columns as Surat
+     * Tugas), bucketed under the model's LETTER_TYPE key.
+     *
+     * @param class-string<\Illuminate\Database\Eloquent\Model> $modelClass
+     * @param \Carbon\Carbon|null $since
+     * @return \Illuminate\Support\Collection
+     */
+    private function queryCompletedStandaloneDurations(string $modelClass, $since)
+    {
+        $query = $modelClass::whereNotNull('submitted_at')
+            ->where('status', $modelClass::STATUS_COMPLETED)
+            ->where(function ($q) {
+                $q->whereNotNull('kadep_approved_at')
+                  ->orWhereNotNull('kaprodi_approved_at');
+            });
+
+        $this->applyCompletionSinceFilter($query, $since);
+
+        return $query
+            ->select('submitted_at', 'kadep_approved_at', 'kaprodi_approved_at')
+            ->get()
+            ->map(fn ($app) => [
+                'type'     => $modelClass::LETTER_TYPE,
+                'duration' => $this->durationDays($app),
+            ])
+            ->filter(fn ($item) => $item['duration'] > 0 && $item['duration'] <= self::MAX_DURATION_DAYS)
+            ->groupBy('type');
+    }
+
     private function queryCompletedSuratTugasDurations($since)
     {
         $query = SuratTugasApplication::whereNotNull('submitted_at')

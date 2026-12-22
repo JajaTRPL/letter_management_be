@@ -57,6 +57,7 @@ class TemplateManagementTest extends TestCase
             'surat-pengantar-magang',
             'surat-pengantar-magang-kelompok',
             'surat-tugas',
+            'surat-izin-penelitian',
         ], $templates->keys()->all());
 
         foreach (self::managedTemplateExpectations() as $key => $expected) {
@@ -296,6 +297,13 @@ class TemplateManagementTest extends TestCase
                 'category' => 'Surat Tugas',
                 'template_id_config_key' => 'template_surat_tugas_id',
                 'cache_path_config_key' => 'template_surat_tugas_cache_path',
+            ],
+            'surat-izin-penelitian' => [
+                'key' => 'surat-izin-penelitian',
+                'name' => 'Surat Izin Penelitian',
+                'category' => 'Surat Penelitian',
+                'template_id_config_key' => 'template_surat_izin_penelitian_id',
+                'cache_path_config_key' => 'template_surat_izin_penelitian_cache_path',
             ],
         ];
     }

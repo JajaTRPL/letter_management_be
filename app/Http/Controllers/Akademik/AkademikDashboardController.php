@@ -13,6 +13,7 @@ use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Models\User;
 use App\Services\AcademicRoutingService;
 use App\Services\AcademicSignatoryService;
@@ -78,7 +79,8 @@ class AkademikDashboardController extends Controller
             $tasksByType[SuratPengantarMagangApplication::class] ?? collect(),
             $tasksByType[SuratKeteranganAktifApplication::class] ?? collect(),
             $tasksByType[ProsesLuarNegeriApplication::class] ?? collect(),
-            $tasksByType[SuratTugasApplication::class] ?? collect()
+            $tasksByType[SuratTugasApplication::class] ?? collect(),
+            $tasksByType[SuratIzinPenelitianApplication::class] ?? collect()
         );
 
         return response()->json([
@@ -185,6 +187,7 @@ class AkademikDashboardController extends Controller
         $aktifTasks = collect();
         $prosesLuarNegeriTasks = collect();
         $suratTugasTasks = collect();
+        $izinPenelitianTasks = collect();
         $matchingTaskCount = 0;
 
         if ($targetStatus && $applyAcademicScope) {
@@ -214,9 +217,14 @@ class AkademikDashboardController extends Controller
                 ->orderBy('created_at', 'desc')
                 ->limit(self::DASHBOARD_TASK_LIMIT)
                 ->get();
+
+            $izinPenelitianTasks = $this->academicDashboardQuery(SuratIzinPenelitianApplication::class, $targetStatus, $applyAcademicScope, true)
+                ->orderBy('created_at', 'desc')
+                ->limit(self::DASHBOARD_TASK_LIMIT)
+                ->get();
         }
 
-        $taskRows = $this->taskFeedService->combinedAkademikRows($tasks, $magangTasks, $aktifTasks, $prosesLuarNegeriTasks, $suratTugasTasks);
+        $taskRows = $this->taskFeedService->combinedAkademikRows($tasks, $magangTasks, $aktifTasks, $prosesLuarNegeriTasks, $suratTugasTasks, $izinPenelitianTasks);
         $displayedTaskCount = $taskRows->count();
 
         return response()->json([
@@ -262,6 +270,7 @@ class AkademikDashboardController extends Controller
             SuratKeteranganAktifApplication::class,
             ProsesLuarNegeriApplication::class,
             SuratTugasApplication::class,
+            SuratIzinPenelitianApplication::class,
         ];
     }
 

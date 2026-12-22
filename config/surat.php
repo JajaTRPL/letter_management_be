@@ -41,6 +41,11 @@ return [
 
     'template_surat_tugas_cache_path' => env('TEMPLATE_SURAT_TUGAS_CACHE_PATH', storage_path('app/templates/surat_tugas_template.docx')),
 
+    // Surat Permohonan Izin Penelitian dan Pengambilan Data untuk Proyek Akhir.
+    'template_surat_izin_penelitian_id' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_ID', '11wmXzUyuJouLBukIzBuJemR0y7ERmCVi'),
+
+    'template_surat_izin_penelitian_cache_path' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_CACHE_PATH', storage_path('app/templates/surat_izin_penelitian_template.docx')),
+
     'types' => [
         [
             'key' => 'surat-keterangan-aktif',
@@ -74,6 +79,12 @@ return [
         [
             'key' => 'surat-tugas',
             'label' => 'Surat Tugas',
+            'category' => 'administrasi',
+            'legacy_keys' => [],
+        ],
+        [
+            'key' => 'surat-izin-penelitian',
+            'label' => 'Surat Izin Penelitian',
             'category' => 'administrasi',
             'legacy_keys' => [],
         ],

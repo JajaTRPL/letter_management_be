@@ -8,6 +8,7 @@ use App\Models\ScholarshipApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
+use App\Models\SuratIzinPenelitianApplication;
 use App\Observers\LetterApplicationNotificationObserver;
 use App\Observers\LetterSupersededArtifactObserver;
 use App\Observers\RoomBookingWorkflowEventObserver;
@@ -164,6 +165,7 @@ class AppServiceProvider extends ServiceProvider
             SuratPengantarMagangApplication::class,
             ProsesLuarNegeriApplication::class,
             SuratTugasApplication::class,
+            SuratIzinPenelitianApplication::class,
             ScholarshipApplication::class,
         ] as $letterModel) {
             $letterModel::observe(LetterApplicationNotificationObserver::class);

@@ -170,6 +170,36 @@ final class FinalTemplatePlaceholderContracts
         'paraf_tugas',
     ];
 
+    public const SURAT_IZIN_PENELITIAN = [
+        'nomor_surat_penelitian',
+        'tanggal_surat',
+        'nama_penerima',
+        'jabatan_penerima',
+        'nama_instansi',
+        'alamat_jalan',
+        'alamat_kelurahan',
+        'alamat_kecamatan',
+        'alamat_kota_kabupaten',
+        'alamat_provinsi',
+        'kode_pos',
+        'objek_penelitian',
+        'nama',
+        'nim',
+        'prodi',
+        'departemen',
+        'dosen_pembimbing',
+        'judul_proyek_akhir',
+        'tgl_mulai',
+        'tgl_selesai',
+        'data_dibutuhkan',
+        'jabatan_kadep',
+        'nama_kadep',
+        'nip_kadep',
+        'kode_prodi',
+        'ttd_kadep_penelitian',
+        'paraf_penelitian',
+    ];
+
     /**
      * @return array<string, array{name: string, placeholders: list<string>}>
      */
@@ -195,6 +225,10 @@ final class FinalTemplatePlaceholderContracts
             'surat-tugas' => [
                 'name' => 'Surat Tugas',
                 'placeholders' => self::SURAT_TUGAS,
+            ],
+            'surat-izin-penelitian' => [
+                'name' => 'Surat Izin Penelitian',
+                'placeholders' => self::SURAT_IZIN_PENELITIAN,
             ],
         ];
     }

@@ -484,6 +484,14 @@ Route::middleware('throttle:api')->group(function () {
                 Route::patch('/{application}/revise', [\App\Http\Controllers\SuratTugasController::class, 'reviseByTendik']);
             });
 
+            Route::prefix('surat-izin-penelitian')->group(function () {
+                Route::get('/{application}', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'showForReviewer']);
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratIzinPenelitianGeneratedPreviewController::class, 'tendik']);
+                Route::patch('/{application}/approve', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'approveByTendik']);
+                Route::patch('/{application}/reject', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'rejectByTendik']);
+                Route::patch('/{application}/revise', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'reviseByTendik']);
+            });
+
             // Letter Review Actions
             Route::get('/letter/{application}', [\App\Http\Controllers\Tendik\TendikDashboardController::class, 'showLetter']);
             Route::patch('/letter/{application}/approve', [\App\Http\Controllers\Tendik\TendikDashboardController::class, 'approveLetter']);
@@ -543,6 +551,14 @@ Route::middleware('throttle:api')->group(function () {
                 Route::patch('/{application}/approve', [\App\Http\Controllers\SuratTugasController::class, 'approveByAkademik']);
                 Route::patch('/{application}/reject', [\App\Http\Controllers\SuratTugasController::class, 'rejectByAkademik']);
                 Route::patch('/{application}/revise', [\App\Http\Controllers\SuratTugasController::class, 'reviseByAkademik']);
+            });
+
+            Route::prefix('surat-izin-penelitian')->group(function () {
+                Route::get('/{application}', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'showForReviewer']);
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratIzinPenelitianGeneratedPreviewController::class, 'akademik']);
+                Route::patch('/{application}/approve', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'approveByAkademik']);
+                Route::patch('/{application}/reject', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'rejectByAkademik']);
+                Route::patch('/{application}/revise', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'reviseByAkademik']);
             });
         });
 
@@ -606,6 +622,7 @@ Route::middleware('throttle:api')->group(function () {
                 ->whereIn('letterType', [
                     'surat-pengantar-magang',
                     'surat-tugas',
+                    'surat-izin-penelitian',
                     'surat-keterangan-aktif',
                     'proses-luar-negeri',
                     'surat-permohonan-beasiswa',
@@ -652,6 +669,17 @@ Route::middleware('throttle:api')->group(function () {
                 Route::get('/{application}/final-download', \App\Http\Controllers\SuratTugasFinalDownloadController::class);
                 Route::post('/{application}/complete', [\App\Http\Controllers\SuratTugasController::class, 'complete']);
                 Route::get('/{application}', [\App\Http\Controllers\SuratTugasController::class, 'showForMahasiswa']);
+            });
+
+            Route::prefix('surat-izin-penelitian')->group(function () {
+                Route::get('/applications', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'getApplications']);
+                Route::get('/draft', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'getDraft']);
+                Route::post('/draft', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'saveDraft']);
+                Route::post('/submit', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'submitApplication']);
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratIzinPenelitianGeneratedPreviewController::class, 'mahasiswa']);
+                Route::get('/{application}/final-download', \App\Http\Controllers\SuratIzinPenelitianFinalDownloadController::class);
+                Route::post('/{application}/complete', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'complete']);
+                Route::get('/{application}', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'showForMahasiswa']);
             });
 
             Route::prefix('surat-keterangan-aktif')->group(function () {
