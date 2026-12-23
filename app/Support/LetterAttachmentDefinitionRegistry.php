@@ -124,7 +124,7 @@ class LetterAttachmentDefinitionRegistry
                         'surat-tugas/supporting/proposals/',
                     ),
                     'surat_pengantar_magang' => self::definition(
-                        'Surat Pengantar Magang',
+                        'Surat Penerimaan Magang',
                         'surat-tugas/surat-pengantar-magang',
                         true,
                         'surat_pengantar_magang_path',
