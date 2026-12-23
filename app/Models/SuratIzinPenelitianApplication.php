@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Surat Permohonan Izin Penelitian dan Pengambilan Data untuk Proyek Akhir.
- * Individual letter; same Tendik → Kaprodi → Kadep → mahasiswa workflow as
+ * For one student or a group (kelompok); same Tendik → Kaprodi → Kadep → mahasiswa workflow as
  * Surat Tugas. Address fields follow Surat Pengantar Magang.
  */
 class SuratIzinPenelitianApplication extends Model
@@ -27,6 +27,20 @@ class SuratIzinPenelitianApplication extends Model
     public const LETTER_TYPE = 'surat-izin-penelitian';
 
     public const STATUSES = LetterWorkflowStatus::ALL;
+
+    public const JENIS_INDIVIDU = 'individu';
+    public const JENIS_KELOMPOK = 'kelompok';
+    public const JENIS_PENGAJUAN = [self::JENIS_INDIVIDU, self::JENIS_KELOMPOK];
+
+    /** Members added on top of the applicant (the applicant is always row 1). */
+    public const MAX_ANGGOTA_TAMBAHAN = 10;
+
+    /**
+     * Printed on individual letters only; a group letter does not ask for
+     * them. objek_penelitian is used by both: on a group letter it completes
+     * "untuk proyek akhir ...", connecting word ("di", "pada") included.
+     */
+    public const INDIVIDU_ONLY_FIELDS = ['data_dibutuhkan'];
 
     /**
      * Letter data the student fills in. Lengths keep the letter on one page.
@@ -60,9 +74,17 @@ class SuratIzinPenelitianApplication extends Model
 
     protected $table = 'surat_izin_penelitian_applications';
 
+    protected $attributes = [
+        'jenis_pengajuan' => self::JENIS_INDIVIDU,
+        'ethical_clearance' => false,
+    ];
+
     protected $fillable = [
         'user_id',
         'mahasiswa_profile_id',
+        'jenis_pengajuan',
+        'anggota_kelompok',
+        'ethical_clearance',
         'nama_penerima',
         'jabatan_penerima',
         'nama_instansi',
@@ -99,6 +121,8 @@ class SuratIzinPenelitianApplication extends Model
     ];
 
     protected $casts = [
+        'anggota_kelompok' => 'array',
+        'ethical_clearance' => 'boolean',
         'submitted_at' => 'datetime',
         'tgl_mulai' => 'date:Y-m-d',
         'tgl_selesai' => 'date:Y-m-d',
@@ -138,6 +162,34 @@ class SuratIzinPenelitianApplication extends Model
                 }
             }
         });
+    }
+
+    public function isKelompok(): bool
+    {
+        return $this->getAttribute('jenis_pengajuan') === self::JENIS_KELOMPOK;
+    }
+
+    /**
+     * Snapshot of the extra group members (applicant excluded), in the order
+     * they were added.
+     *
+     * @return list<array{nim: string, nama: string, prodi: string, kode_prodi?: string|null, judul?: string}>
+     */
+    public function anggotaKelompok(): array
+    {
+        if (!$this->isKelompok()) {
+            return [];
+        }
+
+        $members = $this->getAttribute('anggota_kelompok');
+
+        // Render/hash snapshots are built with newInstance($raw attributes),
+        // which double-encodes the stored JSON. Unwrap until we reach the list.
+        for ($i = 0; $i < 3 && is_string($members); $i++) {
+            $members = json_decode($members, true);
+        }
+
+        return is_array($members) ? array_values(array_filter($members, 'is_array')) : [];
     }
 
     /**

@@ -403,6 +403,24 @@ class LetterDocumentSourceHashService
             'template_marker' => $this->templateMarker('template_surat_izin_penelitian_cache_path'),
         ];
 
+        // Group letters only: individual letters keep the exact payload (and
+        // source hash) they had before group letters existed.
+        if ($application->isKelompok()) {
+            foreach (SuratIzinPenelitianApplication::INDIVIDU_ONLY_FIELDS as $field) {
+                unset($payload['application'][$field]);
+            }
+            $payload['group'] = [
+                'jenis_pengajuan' => SuratIzinPenelitianApplication::JENIS_KELOMPOK,
+                'ethical_clearance' => (bool) $application->getAttribute('ethical_clearance'),
+                'anggota' => array_map(fn (array $member) => [
+                    'nim' => $this->renderText($member['nim'] ?? null),
+                    'nama' => $this->renderText($member['nama'] ?? null),
+                    'judul' => $this->renderText($member['judul'] ?? null),
+                ], $application->anggotaKelompok()),
+            ];
+            $payload['template_marker'] = $this->templateMarker('template_surat_izin_penelitian_kelompok_cache_path');
+        }
+
         return $this->sortRecursive($payload);
     }
 

@@ -673,6 +673,8 @@ Route::middleware('throttle:api')->group(function () {
 
             Route::prefix('surat-izin-penelitian')->group(function () {
                 Route::get('/applications', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'getApplications']);
+                Route::get('/lookup-nim', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'lookupNim'])
+                    ->middleware('throttle:magang-nim-lookup');
                 Route::get('/draft', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'getDraft']);
                 Route::post('/draft', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'saveDraft']);
                 Route::post('/submit', [\App\Http\Controllers\SuratIzinPenelitianController::class, 'submitApplication']);

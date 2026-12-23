@@ -46,6 +46,14 @@ return [
 
     'template_surat_izin_penelitian_cache_path' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_CACHE_PATH', storage_path('app/templates/surat_izin_penelitian_template.docx')),
 
+    // Group (kelompok) Surat Izin Penelitian. The letterhead sits in the page
+    // header so it repeats on every page, and one ${tabel_anggota} line becomes
+    // the member table. Set the Google Drive ID, then refresh "Surat Izin
+    // Penelitian (Kelompok)" in Super Admin.
+    'template_surat_izin_penelitian_kelompok_id' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_KELOMPOK_ID', '1bj5D4Bv2GDGJ2jkj1LPkurgl1rD05wuj'),
+
+    'template_surat_izin_penelitian_kelompok_cache_path' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_KELOMPOK_CACHE_PATH', storage_path('app/templates/surat_izin_penelitian_kelompok_template.docx')),
+
     'types' => [
         [
             'key' => 'surat-keterangan-aktif',

@@ -58,6 +58,7 @@ class TemplateManagementTest extends TestCase
             'surat-pengantar-magang-kelompok',
             'surat-tugas',
             'surat-izin-penelitian',
+            'surat-izin-penelitian-kelompok',
         ], $templates->keys()->all());
 
         foreach (self::managedTemplateExpectations() as $key => $expected) {

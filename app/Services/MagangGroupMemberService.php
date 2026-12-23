@@ -68,8 +68,12 @@ class MagangGroupMemberService
      *
      * @return array{members: list<array<string, mixed>>, errors: list<string>}
      */
-    public function resolve(mixed $nims, User $applicant, bool $requireAtLeastOne): array
-    {
+    public function resolve(
+        mixed $nims,
+        User $applicant,
+        bool $requireAtLeastOne,
+        int $maxMembers = SuratPengantarMagangApplication::MAX_ANGGOTA_TAMBAHAN,
+    ): array {
         if ($nims === null || $nims === '') {
             $nims = [];
         }
@@ -103,8 +107,8 @@ class MagangGroupMemberService
             $errors[] = 'Surat kelompok wajib memiliki minimal 1 anggota selain pengaju.';
         }
 
-        if (count($normalizedList) > SuratPengantarMagangApplication::MAX_ANGGOTA_TAMBAHAN) {
-            $errors[] = 'Anggota kelompok maksimal ' . SuratPengantarMagangApplication::MAX_ANGGOTA_TAMBAHAN . ' orang (di luar pengaju).';
+        if (count($normalizedList) > $maxMembers) {
+            $errors[] = 'Anggota kelompok maksimal ' . $maxMembers . ' orang (di luar pengaju).';
 
             return ['members' => [], 'errors' => $errors];
         }
@@ -134,7 +138,7 @@ class MagangGroupMemberService
      *
      * @return array{nim: string, nama: string, prodi: string, kode_prodi: string|null}
      */
-    private function snapshotFor(User $user): array
+    public function snapshotFor(User $user): array
     {
         $data = $this->profileDataService->forUser($user);
 

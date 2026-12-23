@@ -81,7 +81,7 @@ class LetterTaskFeedService
         return collect($tasks)->map(fn (ScholarshipApplication $task): array => $this->tendikScholarshipRow($task));
     }
 
-    private function magangTypeLabel(SuratPengantarMagangApplication $task, string $label): string
+    private function groupTypeLabel(SuratPengantarMagangApplication|SuratIzinPenelitianApplication $task, string $label): string
     {
         return $task->isKelompok() ? $label . ' (Kelompok)' : $label;
     }
@@ -171,7 +171,7 @@ class LetterTaskFeedService
             'submitted_at' => $this->formatDate($task->submitted_at ?? $task->created_at),
             'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? ($task->mahasiswaProfile?->user?->name ?? $task->user?->name ?? '-'),
             'nim' => $task->mahasiswaProfile?->nim ?? '-',
-            'type' => $this->magangTypeLabel($task, $metadata['letter_label']),
+            'type' => $this->groupTypeLabel($task, $metadata['letter_label']),
             'jenis_pengajuan' => $task->jenis_pengajuan ?? SuratPengantarMagangApplication::JENIS_INDIVIDU,
             'letter_type' => SuratPengantarMagangApplication::LETTER_TYPE,
             'letter_label' => $metadata['letter_label'],
@@ -252,7 +252,8 @@ class LetterTaskFeedService
             'submitted_at' => $this->formatDate($task->submitted_at ?? $task->created_at),
             'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? ($task->mahasiswaProfile?->user?->name ?? $task->user?->name ?? '-'),
             'nim' => $task->mahasiswaProfile?->nim ?? '-',
-            'type' => $metadata['letter_label'],
+            'type' => $this->groupTypeLabel($task, $metadata['letter_label']),
+            'jenis_pengajuan' => $task->jenis_pengajuan ?? SuratIzinPenelitianApplication::JENIS_INDIVIDU,
             'letter_type' => SuratIzinPenelitianApplication::LETTER_TYPE,
             'letter_label' => $metadata['letter_label'],
             'category' => $metadata['category'],
@@ -344,7 +345,7 @@ class LetterTaskFeedService
             'submitted_at' => $this->formatDate($this->stageEntryAt($task)),
             'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? $task->user?->name,
             'nim' => $task->mahasiswaProfile?->nim,
-            'type' => $this->magangTypeLabel($task, $metadata['letter_label']),
+            'type' => $this->groupTypeLabel($task, $metadata['letter_label']),
             'jenis_pengajuan' => $task->jenis_pengajuan ?? SuratPengantarMagangApplication::JENIS_INDIVIDU,
             'letter_type' => SuratPengantarMagangApplication::LETTER_TYPE,
             'letter_label' => $metadata['letter_label'],
@@ -429,7 +430,8 @@ class LetterTaskFeedService
             'submitted_at' => $this->formatDate($this->stageEntryAt($task)),
             'student_name' => $task->mahasiswaProfile?->nama_lengkap ?? $task->user?->name,
             'nim' => $task->mahasiswaProfile?->nim,
-            'type' => $metadata['letter_label'],
+            'type' => $this->groupTypeLabel($task, $metadata['letter_label']),
+            'jenis_pengajuan' => $task->jenis_pengajuan ?? SuratIzinPenelitianApplication::JENIS_INDIVIDU,
             'letter_type' => SuratIzinPenelitianApplication::LETTER_TYPE,
             'letter_label' => $metadata['letter_label'],
             'category' => $metadata['category'],

@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use App\Support\FloatingImageTemplateProcessor;
+use App\Support\PenelitianGroupTableBuilder;
 use PhpOffice\PhpWord\TemplateProcessor;
 use RuntimeException;
 use ZipArchive;
@@ -63,7 +64,7 @@ class SuratIzinPenelitianDocumentGenerationService
         $localPath = null;
 
         try {
-            $templateContent = $this->loadTemplateContent();
+            $templateContent = $this->loadTemplateContent($application->isKelompok());
             $tempDirectory = storage_path('app/temp/surat-izin-penelitian');
             if (!is_dir($tempDirectory) && !mkdir($tempDirectory, 0775, true) && !is_dir($tempDirectory)) {
                 throw new RuntimeException('Unable to create temporary Surat Izin Penelitian document directory.');
@@ -91,6 +92,9 @@ class SuratIzinPenelitianDocumentGenerationService
             $this->assertRequiredTextValues($payload, $phaseFlags);
 
             $templateProcessor = new FloatingImageTemplateProcessor($tempTemplatePath);
+            if ($renderApplication->isKelompok()) {
+                $this->mapGroupPlaceholders($templateProcessor, $payload);
+            }
             $this->mapTextPlaceholders($templateProcessor, $payload, $phaseFlags);
             $this->mapImagePlaceholders($templateProcessor, $renderApplication, $phaseFlags, $overrides);
 
@@ -148,20 +152,73 @@ class SuratIzinPenelitianDocumentGenerationService
         }
     }
 
-    private function loadTemplateContent(): string
+    /**
+     * Group template: ${tabel_anggota} becomes the member table, and the
+     * perihal / opening sentence mention Ethical Clearance when requested.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function mapGroupPlaceholders(FloatingImageTemplateProcessor $templateProcessor, array $payload): void
     {
-        $cachePath = config('surat.template_surat_izin_penelitian_cache_path');
+        $members = $payload['group']['anggota'] ?? [];
+        if (!is_array($members) || $members === []) {
+            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: anggota kelompok belum diisi.');
+        }
+
+        $rows = [[
+            'nama' => (string) $payload['student']['nama'],
+            'nim' => (string) $payload['student']['nim'],
+            'judul' => (string) $payload['application']['judul_proyek_akhir'],
+        ]];
+        foreach ($members as $member) {
+            if (!$this->hasRequiredValue($member['judul'] ?? null)) {
+                throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: judul penelitian setiap anggota wajib tersedia.');
+            }
+            $rows[] = [
+                'nama' => (string) $member['nama'],
+                'nim' => (string) $member['nim'],
+                'judul' => (string) $member['judul'],
+            ];
+        }
+
+        if (!$templateProcessor->replaceParagraphsBetween('tabel_anggota', 'tabel_anggota', PenelitianGroupTableBuilder::tableXml($rows), 1)) {
+            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template Surat Izin Penelitian (Kelompok) tidak memuat ${tabel_anggota} di baris tersendiri.');
+        }
+
+        $ethicalClearance = (bool) ($payload['group']['ethical_clearance'] ?? false);
+        // The template holds ${nama_instansi} twice: in the "Kepada" block and
+        // in "untuk proyek akhir ...". The second one takes the student's own
+        // wording, so a connecting word never ends up in the address.
+        $templateProcessor->setValue('nama_instansi', (string) $payload['application']['nama_instansi'], 1);
+        $templateProcessor->setValue('nama_instansi', (string) $payload['application']['objek_penelitian'], 1);
+
+        // Always two lines, broken here like the reference letter instead of
+        // wherever the first line happens to be full.
+        $templateProcessor->setValue('perihal', $ethicalClearance
+            ? "Permohonan Izin Penelitian, Pengambilan Data\ndan Ethical Clearance Untuk Proyek Akhir"
+            : "Permohonan Izin Penelitian dan Pengambilan Data\nUntuk Proyek Akhir");
+        $templateProcessor->setValue('jenis_permohonan', $ethicalClearance
+            ? 'izin penelitian, pengambilan data dan Ethical Clearance'
+            : 'izin penelitian dan pengambilan data');
+    }
+
+    private function loadTemplateContent(bool $kelompok = false): string
+    {
+        $cachePath = config($kelompok
+            ? 'surat.template_surat_izin_penelitian_kelompok_cache_path'
+            : 'surat.template_surat_izin_penelitian_cache_path');
+        $label = $kelompok ? 'Surat Izin Penelitian (Kelompok)' : 'Surat Izin Penelitian';
         if (!is_string($cachePath) || !is_file($cachePath) || !is_readable($cachePath)) {
-            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache Surat Izin Penelitian tidak tersedia.');
+            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache ' . $label . ' tidak tersedia.');
         }
 
         $content = file_get_contents($cachePath);
         if ($content === false || strlen($content) === 0) {
-            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache Surat Izin Penelitian kosong.');
+            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache ' . $label . ' kosong.');
         }
 
         if (!str_starts_with($content, 'PK')) {
-            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache Surat Izin Penelitian bukan DOCX valid.');
+            throw new RuntimeException('Dokumen Surat Izin Penelitian tidak dapat dibuat: template cache ' . $label . ' bukan DOCX valid.');
         }
 
         return $content;
@@ -199,7 +256,7 @@ class SuratIzinPenelitianDocumentGenerationService
             'kode_pos' => $application['kode_pos'],
             'objek_penelitian' => $application['objek_penelitian'],
             'judul_proyek_akhir' => $application['judul_proyek_akhir'],
-            'data_dibutuhkan' => $application['data_dibutuhkan'],
+            'data_dibutuhkan' => $application['data_dibutuhkan'] ?? '',
             'nama' => $student['nama'],
             'nim' => $student['nim'],
             'prodi' => $student['prodi'],
@@ -298,6 +355,12 @@ class SuratIzinPenelitianDocumentGenerationService
             'rendered.nama_kadep' => 'nama Kadep',
             'rendered.nip_kadep' => 'NIP Kadep',
         ];
+
+        if (isset($payload['group'])) {
+            foreach (SuratIzinPenelitianApplication::INDIVIDU_ONLY_FIELDS as $field) {
+                unset($requirements['application.' . $field]);
+            }
+        }
 
         if ($phaseFlags['include_nomor_penelitian']) {
             $requirements['application.nomor_surat'] = 'nomor surat';

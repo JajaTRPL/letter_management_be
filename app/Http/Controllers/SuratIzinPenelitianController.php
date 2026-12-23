@@ -17,9 +17,11 @@ use App\Services\LetterDocumentAccessService;
 use App\Services\LetterDocumentArtifactService;
 use App\Services\LetterRetentionSummaryService;
 use App\Services\MahasiswaProfileDataService;
+use App\Services\SuratIzinPenelitianGroupMemberService;
 use App\Services\SuratIzinPenelitianPreviewGenerationException;
 use App\Services\SuratIzinPenelitianPreviewGenerationService;
 use App\Services\SuratIzinPenelitianService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,7 +33,7 @@ use RuntimeException;
 /**
  * Surat Permohonan Izin Penelitian dan Pengambilan Data untuk Proyek Akhir.
  * Same workflow and conventions as SuratTugasController (Tendik → Kaprodi →
- * Kadep → mahasiswa), individual only, no supporting documents. Tendik
+ * Kadep → mahasiswa), for one student or a group (kelompok), no supporting documents. Tendik
  * approval requires nomor_surat.
  */
 class SuratIzinPenelitianController extends Controller
@@ -67,7 +69,27 @@ class SuratIzinPenelitianController extends Controller
         private MahasiswaProfileDataService $profileDataService,
         private LetterAttachmentMetadataService $attachmentMetadataService,
         private LetterRetentionSummaryService $retentionSummaryService,
+        private SuratIzinPenelitianGroupMemberService $groupMemberService,
     ) {
+    }
+
+    /**
+     * Group letters: find a fellow student of the same prodi by exact NIM.
+     * Returns only what the letter prints, never contact or personal data.
+     */
+    public function lookupNim(Request $request): JsonResponse
+    {
+        $nim = $request->query('nim');
+        if (!is_string($nim) || mb_strlen($nim) > 50) {
+            return response()->json(['message' => 'NIM tidak valid.'], 422);
+        }
+
+        $result = $this->groupMemberService->lookup($nim, Auth::user());
+        if (!$result['ok']) {
+            return response()->json(['message' => $result['message']], 422);
+        }
+
+        return response()->json(['member' => $result['member']]);
     }
 
     public function getApplications()
@@ -82,19 +104,16 @@ class SuratIzinPenelitianController extends Controller
         ]);
     }
 
-    public function getDraft()
+    public function getDraft(Request $request)
     {
         $user = Auth::user();
         $user->load('studyProgram.department.faculty', 'mahasiswaProfile');
 
-        $application = SuratIzinPenelitianApplication::where('user_id', $user->id)
-            ->whereIn('status', [
-                SuratIzinPenelitianApplication::STATUS_DRAFT,
-                SuratIzinPenelitianApplication::STATUS_REVISION,
-            ])
-            ->with('mahasiswaProfile')
-            ->latest()
-            ->first();
+        $application = $this->findEditableApplication(
+            (int) $user->id,
+            $this->requestedJenis($request->query('jenis')),
+        );
+        $application?->load('mahasiswaProfile');
 
         return response()->json([
             'user' => [
@@ -110,14 +129,20 @@ class SuratIzinPenelitianController extends Controller
 
     public function saveDraft(Request $request)
     {
-        $application = $this->getOrCreateDraftApplication();
-
         $validator = Validator::make($request->all(), $this->applicationRules($request->all()));
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        $application->update($request->only(self::LETTER_FIELDS));
+        $groupData = $this->groupDataFromRequest($request);
+        if ($groupData instanceof JsonResponse) {
+            return $groupData;
+        }
+
+        $application = $this->getOrCreateDraftApplication(
+            $this->requestedJenis($request->input('jenis_pengajuan')),
+        );
+        $application->update(array_merge($request->only(self::LETTER_FIELDS), $groupData));
 
         return response()->json([
             'message' => 'Draft Surat Izin Penelitian berhasil disimpan',
@@ -126,17 +151,18 @@ class SuratIzinPenelitianController extends Controller
     }
 
     public function submitApplication(
+        Request $request,
         SuratIzinPenelitianService $service,
         SuratIzinPenelitianPreviewGenerationService $previewGenerationService,
         LetterAttachmentRequirementService $attachmentRequirementService,
     ) {
-        $application = SuratIzinPenelitianApplication::where('user_id', Auth::id())
-            ->whereIn('status', [
-                SuratIzinPenelitianApplication::STATUS_DRAFT,
-                SuratIzinPenelitianApplication::STATUS_REVISION,
-            ])
-            ->latest()
-            ->firstOrFail();
+        $application = $this->findEditableApplication(
+            (int) Auth::id(),
+            $this->requestedJenis($request->query('jenis')),
+        );
+        if (!$application) {
+            throw (new ModelNotFoundException())->setModel(SuratIzinPenelitianApplication::class);
+        }
 
         $applicationData = $application->toArray();
         $validator = Validator::make($applicationData, $this->submissionRules($applicationData));
@@ -148,6 +174,16 @@ class SuratIzinPenelitianController extends Controller
         );
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        // Group letters: re-read every member from the database right before
+        // the letter is generated, so names and prodi are current.
+        if ($application->isKelompok()) {
+            $resolved = $this->groupMemberService->resolve($application->anggotaKelompok(), Auth::user(), true);
+            if ($resolved['errors'] !== []) {
+                return response()->json(['errors' => ['anggota_kelompok' => $resolved['errors']]], 422);
+            }
+            $application->update(['anggota_kelompok' => $resolved['members']]);
         }
 
         $submittedAt = now();
@@ -751,18 +787,12 @@ class SuratIzinPenelitianController extends Controller
         $this->authorizeAcademicDetail($application, $this->academicRoutingService);
     }
 
-    private function getOrCreateDraftApplication(): SuratIzinPenelitianApplication
+    private function getOrCreateDraftApplication(?string $jenis = null): SuratIzinPenelitianApplication
     {
         $user = Auth::user();
         $profile = $user->mahasiswaProfile ?? $user->mahasiswaProfile()->create([]);
 
-        $editableApplication = SuratIzinPenelitianApplication::where('user_id', $user->id)
-            ->whereIn('status', [
-                SuratIzinPenelitianApplication::STATUS_DRAFT,
-                SuratIzinPenelitianApplication::STATUS_REVISION,
-            ])
-            ->latest()
-            ->first();
+        $editableApplication = $this->findEditableApplication((int) $user->id, $jenis);
 
         if ($editableApplication) {
             return $editableApplication;
@@ -775,8 +805,86 @@ class SuratIzinPenelitianController extends Controller
             ],
             [
                 'mahasiswa_profile_id' => $profile->id,
+                'jenis_pengajuan' => $jenis ?? SuratIzinPenelitianApplication::JENIS_INDIVIDU,
             ]
         );
+    }
+
+    /**
+     * The applicant's editable (draft / revision) letter, same rules as Surat
+     * Pengantar Magang: with a jenis, Individu and Kelompok are kept apart; a
+     * plain draft of the other type follows the student's choice, a revision
+     * never switches type. Without a jenis: the latest editable letter.
+     */
+    private function findEditableApplication(int $userId, ?string $jenis): ?SuratIzinPenelitianApplication
+    {
+        $editable = fn () => SuratIzinPenelitianApplication::where('user_id', $userId)
+            ->whereIn('status', [
+                SuratIzinPenelitianApplication::STATUS_DRAFT,
+                SuratIzinPenelitianApplication::STATUS_REVISION,
+            ]);
+
+        if ($jenis === null) {
+            return $editable()->latest()->first();
+        }
+
+        return $editable()->where('jenis_pengajuan', $jenis)->latest()->first()
+            ?? SuratIzinPenelitianApplication::where('user_id', $userId)
+                ->where('status', SuratIzinPenelitianApplication::STATUS_DRAFT)
+                ->latest()
+                ->first();
+    }
+
+    private function requestedJenis(mixed $jenis): ?string
+    {
+        return is_string($jenis) && in_array($jenis, SuratIzinPenelitianApplication::JENIS_PENGAJUAN, true)
+            ? $jenis
+            : null;
+    }
+
+    /**
+     * Reads jenis_pengajuan / anggota_kelompok / ethical_clearance from a
+     * draft save. Older clients that do not send jenis_pengajuan leave these
+     * columns untouched.
+     *
+     * @return array<string, mixed>|JsonResponse
+     */
+    private function groupDataFromRequest(Request $request): array|JsonResponse
+    {
+        if (!$request->has('jenis_pengajuan')) {
+            return [];
+        }
+
+        $jenis = $this->requestedJenis($request->input('jenis_pengajuan'));
+        if ($jenis === null) {
+            return response()->json([
+                'errors' => ['jenis_pengajuan' => ['Jenis pengajuan harus individu atau kelompok.']],
+            ], 422);
+        }
+
+        if ($jenis === SuratIzinPenelitianApplication::JENIS_INDIVIDU) {
+            return [
+                'jenis_pengajuan' => $jenis,
+                'anggota_kelompok' => null,
+                'ethical_clearance' => false,
+            ];
+        }
+
+        $entries = $request->input('anggota_kelompok');
+        if (is_string($entries) && trim($entries) !== '') {
+            $entries = json_decode($entries, true) ?? false;
+        }
+
+        $resolved = $this->groupMemberService->resolve($entries, Auth::user(), false);
+        if ($resolved['errors'] !== []) {
+            return response()->json(['errors' => ['anggota_kelompok' => $resolved['errors']]], 422);
+        }
+
+        return [
+            'jenis_pengajuan' => $jenis,
+            'anggota_kelompok' => $resolved['members'],
+            'ethical_clearance' => $request->boolean('ethical_clearance'),
+        ];
     }
 
     /**
@@ -806,9 +914,11 @@ class SuratIzinPenelitianController extends Controller
      */
     private function letterFieldRules(array $data, string $presence): array
     {
-        $rules = [];
+        $rules = ['ethical_clearance' => ['nullable', 'boolean']];
+        $isKelompok = ($data['jenis_pengajuan'] ?? null) === SuratIzinPenelitianApplication::JENIS_KELOMPOK;
         foreach (SuratIzinPenelitianApplication::FIELD_MAX_LENGTHS as $field => $max) {
-            $rules[$field] = [$presence, 'string', 'max:' . $max];
+            $optional = $isKelompok && in_array($field, SuratIzinPenelitianApplication::INDIVIDU_ONLY_FIELDS, true);
+            $rules[$field] = [$optional ? 'nullable' : $presence, 'string', 'max:' . $max];
         }
 
         $tglSelesaiRules = [$presence, 'date'];

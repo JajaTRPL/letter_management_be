@@ -74,6 +74,15 @@ class TemplateManagementController extends Controller
             'template_id_config_key'   => 'template_surat_izin_penelitian_id',
             'cache_path_config_key'    => 'template_surat_izin_penelitian_cache_path',
         ],
+        'surat-izin-penelitian-kelompok' => [
+            'key'                      => 'surat-izin-penelitian-kelompok',
+            'name'                     => 'Surat Izin Penelitian (Kelompok)',
+            'category'                 => 'Surat Penelitian',
+            'source_type'              => 'google_docs',
+            'can_refresh'              => true,
+            'template_id_config_key'   => 'template_surat_izin_penelitian_kelompok_id',
+            'cache_path_config_key'    => 'template_surat_izin_penelitian_kelompok_cache_path',
+        ],
     ];
 
     public function index(): JsonResponse

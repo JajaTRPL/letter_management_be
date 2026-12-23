@@ -200,6 +200,34 @@ final class FinalTemplatePlaceholderContracts
         'paraf_penelitian',
     ];
 
+    public const SURAT_IZIN_PENELITIAN_KELOMPOK = [
+        'nomor_surat_penelitian',
+        'tanggal_surat',
+        'nama_penerima',
+        'jabatan_penerima',
+        'nama_instansi',
+        'alamat_jalan',
+        'alamat_kelurahan',
+        'alamat_kecamatan',
+        'alamat_kota_kabupaten',
+        'alamat_provinsi',
+        'kode_pos',
+        'prodi',
+        'departemen',
+        'dosen_pembimbing',
+        'tabel_anggota',
+        'perihal',
+        'jenis_permohonan',
+        'tgl_mulai',
+        'tgl_selesai',
+        'jabatan_kadep',
+        'nama_kadep',
+        'nip_kadep',
+        'kode_prodi',
+        'ttd_kadep_penelitian',
+        'paraf_penelitian',
+    ];
+
     /**
      * @return array<string, array{name: string, placeholders: list<string>}>
      */
