@@ -8,6 +8,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 
 class LetterAttachmentDefinitionRegistry
 {
@@ -136,6 +137,21 @@ class LetterAttachmentDefinitionRegistry
             SuratKeteranganAktifApplication::LETTER_TYPE => [
                 'application_model' => SuratKeteranganAktifApplication::class,
                 'documents' => [],
+            ],
+            SuratPengantarPraktikIndustriApplication::LETTER_TYPE => [
+                'application_model' => SuratPengantarPraktikIndustriApplication::class,
+                'documents' => [
+                    'proposal' => self::definition(
+                        'Proposal Kegiatan Praktik Industri',
+                        'surat-pengantar-praktik-industri/proposal',
+                        true,
+                        // No legacy column exists for this letter: the name is
+                        // only the upload field used in validation errors.
+                        'proposal_kegiatan_praktik_industri',
+                        'local',
+                        'surat-pengantar-praktik-industri/supporting/proposals/',
+                    ),
+                ],
             ],
             SuratIzinPenelitianApplication::LETTER_TYPE => [
                 'application_model' => SuratIzinPenelitianApplication::class,

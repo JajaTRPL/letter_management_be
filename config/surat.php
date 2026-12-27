@@ -54,6 +54,17 @@ return [
 
     'template_surat_izin_penelitian_kelompok_cache_path' => env('TEMPLATE_SURAT_IZIN_PENELITIAN_KELOMPOK_CACHE_PATH', storage_path('app/templates/surat_izin_penelitian_kelompok_template.docx')),
 
+    // Surat Pengantar Praktik Industri: same placeholders as Surat Pengantar
+    // Magang; the kelompok template has one ${tabel_anggota} line instead of
+    // the student lines.
+    'template_surat_pengantar_praktik_industri_id' => env('TEMPLATE_SURAT_PENGANTAR_PRAKTIK_INDUSTRI_ID', '1Cw2PCgBYbERQPaTolX03bWlq66DPU9pg'),
+
+    'template_surat_pengantar_praktik_industri_cache_path' => env('TEMPLATE_SURAT_PENGANTAR_PRAKTIK_INDUSTRI_CACHE_PATH', storage_path('app/templates/surat_pengantar_praktik_industri_template.docx')),
+
+    'template_surat_pengantar_praktik_industri_kelompok_id' => env('TEMPLATE_SURAT_PENGANTAR_PRAKTIK_INDUSTRI_KELOMPOK_ID', '1YLpGfamq2iS7a1YEQy08G-C7EBroG14A'),
+
+    'template_surat_pengantar_praktik_industri_kelompok_cache_path' => env('TEMPLATE_SURAT_PENGANTAR_PRAKTIK_INDUSTRI_KELOMPOK_CACHE_PATH', storage_path('app/templates/surat_pengantar_praktik_industri_kelompok_template.docx')),
+
     'types' => [
         [
             'key' => 'surat-keterangan-aktif',
@@ -93,6 +104,12 @@ return [
         [
             'key' => 'surat-izin-penelitian',
             'label' => 'Surat Izin Penelitian',
+            'category' => 'administrasi',
+            'legacy_keys' => [],
+        ],
+        [
+            'key' => 'surat-pengantar-praktik-industri',
+            'label' => 'Surat Pengantar Praktik Industri',
             'category' => 'administrasi',
             'legacy_keys' => [],
         ],

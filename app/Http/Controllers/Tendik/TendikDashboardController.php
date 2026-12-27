@@ -11,6 +11,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\User;
 use App\Services\BeasiswaPreviewGenerationException;
 use App\Services\BeasiswaPreviewGenerationService;
@@ -124,7 +125,8 @@ class TendikDashboardController extends Controller
                 $tasksByType[SuratKeteranganAktifApplication::LETTER_TYPE] ?? collect(),
                 $tasksByType[ProsesLuarNegeriApplication::LETTER_TYPE] ?? collect(),
                 $tasksByType[SuratTugasApplication::LETTER_TYPE] ?? collect(),
-                $tasksByType[SuratIzinPenelitianApplication::LETTER_TYPE] ?? collect()
+                $tasksByType[SuratIzinPenelitianApplication::LETTER_TYPE] ?? collect(),
+                $tasksByType[SuratPengantarPraktikIndustriApplication::LETTER_TYPE] ?? collect()
             ),
             'scope' => $scope,
         ]);
@@ -376,7 +378,8 @@ class TendikDashboardController extends Controller
                 $tasksByType[SuratKeteranganAktifApplication::LETTER_TYPE] ?? collect(),
                 $tasksByType[ProsesLuarNegeriApplication::LETTER_TYPE] ?? collect(),
                 $tasksByType[SuratTugasApplication::LETTER_TYPE] ?? collect(),
-                $tasksByType[SuratIzinPenelitianApplication::LETTER_TYPE] ?? collect()
+                $tasksByType[SuratIzinPenelitianApplication::LETTER_TYPE] ?? collect(),
+                $tasksByType[SuratPengantarPraktikIndustriApplication::LETTER_TYPE] ?? collect()
             ),
             'scope' => $scope,
         ]);
@@ -414,6 +417,7 @@ class TendikDashboardController extends Controller
             ProsesLuarNegeriApplication::LETTER_TYPE => ProsesLuarNegeriApplication::class,
             SuratTugasApplication::LETTER_TYPE => SuratTugasApplication::class,
             SuratIzinPenelitianApplication::LETTER_TYPE => SuratIzinPenelitianApplication::class,
+            SuratPengantarPraktikIndustriApplication::LETTER_TYPE => SuratPengantarPraktikIndustriApplication::class,
         ] as $letterType => $modelClass) {
             $activeQuery = $this->assignmentService->applyFeedVisibility(
                 $modelClass::whereIn('status', [
@@ -486,6 +490,7 @@ class TendikDashboardController extends Controller
             ProsesLuarNegeriApplication::LETTER_TYPE => ProsesLuarNegeriApplication::class,
             SuratTugasApplication::LETTER_TYPE => SuratTugasApplication::class,
             SuratIzinPenelitianApplication::LETTER_TYPE => SuratIzinPenelitianApplication::class,
+            SuratPengantarPraktikIndustriApplication::LETTER_TYPE => SuratPengantarPraktikIndustriApplication::class,
         ];
     }
 

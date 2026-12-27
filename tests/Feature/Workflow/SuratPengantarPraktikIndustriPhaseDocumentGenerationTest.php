@@ -1,0 +1,396 @@
+<?php
+
+namespace Tests\Feature\Workflow;
+
+use App\Models\LetterDocumentArtifact;
+use App\Models\SuratPengantarPraktikIndustriApplication;
+use App\Services\SuratPengantarPraktikIndustriDocumentGenerationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Tests\Support\FinalTemplatePlaceholderContracts;
+use Tests\Support\TemplatePlaceholderAssertions;
+use Tests\TestCase;
+use ZipArchive;
+
+class SuratPengantarPraktikIndustriPhaseDocumentGenerationTest extends TestCase
+{
+    use RefreshDatabase;
+    use WorkflowTestHelpers;
+
+    private ?string $tempParafPath = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->tempParafPath && is_file($this->tempParafPath)) {
+            @unlink($this->tempParafPath);
+        }
+
+        parent::tearDown();
+    }
+
+    public function test_active_cached_praktik_industri_template_matches_final_placeholder_contract(): void
+    {
+        $cachePath = $this->requirePraktikIndustriTemplateCache();
+        $analysis = TemplatePlaceholderAssertions::analyzeDocx($cachePath);
+
+        $this->assertSame([], $analysis['syntax_errors']);
+
+        $violations = TemplatePlaceholderAssertions::contractViolations(
+            $analysis['placeholders'],
+            FinalTemplatePlaceholderContracts::MAGANG,
+            FinalTemplatePlaceholderContracts::MAGANG,
+            FinalTemplatePlaceholderContracts::FORBIDDEN_FINAL_PLACEHOLDERS,
+        );
+
+        // Refreshed Pengantar-only template (source of truth): strict contract
+        // match — no unknown, no missing, no forbidden placeholders.
+        $this->assertSame([], $violations['unknown']);
+        $this->assertSame([], $violations['missing']);
+        $this->assertSame([], $violations['forbidden']);
+        $this->assertContains('nomor_surat_pengantar', $analysis['placeholders']);
+        // Surat Tugas placeholders must remain absent after the split.
+        $this->assertNotContains('nomor_surat_tugas', $analysis['placeholders']);
+        $this->assertNotContains('ttd_kadep_tugas', $analysis['placeholders']);
+        $this->assertNotContains('paraf_tugas', $analysis['placeholders']);
+        $this->assertNotContains('nomor_surat', $analysis['placeholders']);
+        $this->assertNotContains('ttd_kadep', $analysis['placeholders']);
+        $this->assertNotContains('paraf', $analysis['placeholders']);
+        $this->assertNotContains('stempel_kadep', $analysis['placeholders']);
+    }
+
+    public function test_phase_generation_renders_private_docx_with_two_section_number_and_image_gates(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        $service = $this->service();
+        $expectations = [
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW => [
+                'overrides' => [
+                    'tanggal_surat' => '2026-05-20',
+                    'official_kadep' => $kadep,
+                ],
+                'numbers' => false,
+            ],
+            LetterDocumentArtifact::PHASE_PRODI_REVIEW => [
+                'overrides' => $this->numberedOverrides($kadep),
+                'numbers' => true,
+            ],
+            LetterDocumentArtifact::PHASE_DEPARTEMEN_REVIEW => [
+                'overrides' => $this->numberedOverrides($kadep),
+                'numbers' => true,
+            ],
+            LetterDocumentArtifact::PHASE_MAHASISWA_REVIEW => [
+                'overrides' => $this->numberedOverrides($kadep),
+                'numbers' => true,
+            ],
+        ];
+        $mediaCounts = [];
+
+        foreach ($expectations as $phase => $expected) {
+            $path = $service->generateDocumentForPhase($application->fresh(), $phase, $expected['overrides']);
+
+            $this->assertStringStartsWith(
+                'letter-document-artifacts/' . SuratPengantarPraktikIndustriApplication::LETTER_TYPE . '/' . $application->id . '/' . $phase . '/source_',
+                $path,
+            );
+            $this->assertStringEndsWith('.docx', $path);
+            $this->assertTrue(Storage::disk('local')->exists($path));
+
+            $xml = $this->docxXml($path);
+            $text = $this->plainText($xml);
+            $mediaCounts[$phase] = $this->mediaCount($path);
+
+            if ($expected['numbers']) {
+                $this->assertStringContainsString('MAG/PENGANTAR/PENDING/001', $text);
+            } else {
+                $this->assertStringNotContainsString('MAG/PENGANTAR/PENDING/001', $text);
+            }
+
+            $this->assertStringContainsString('Kepala Operasional Mitra', $text);
+            $this->assertStringContainsString('PT Final Praktik Industri', $text);
+            $this->assertStringContainsString('Jl. Kaliurang No. 10', $text);
+            $this->assertStringContainsString('Caturtunggal', $text);
+            $this->assertStringContainsString('Depok', $text);
+            $this->assertStringContainsString('Sleman', $text);
+            $this->assertStringContainsString('Daerah Istimewa Yogyakarta', $text);
+            $this->assertStringContainsString('55281', $text);
+            $this->assertStringContainsString('01 Juni 2026', $text);
+            $this->assertStringContainsString('31 Agustus 2026', $text);
+            // fakultas / dpa / posisi placeholders were intentionally removed from
+            // the refreshed Pengantar-only Praktik Industri template, so the rendered DOCX no
+            // longer contains 'Sekolah Vokasi', 'Dr. Pembimbing Resmi', or
+            // 'Backend Engineer Intern'. They are not part of the Praktik Industri contract.
+            $this->assertStringContainsString('Mahasiswa Praktik Industri Phase', $text);
+            $this->assertStringContainsString('22/493038/SV/20654', $text);
+            $this->assertStringContainsString('Teknologi Rekayasa Perangkat Lunak', $text);
+            $this->assertStringContainsString('TRPL', $text);
+            $this->assertStringContainsString('Teknik Elektro dan Informatika', $text);
+            $this->assertStringNotContainsString('Departemen Departemen', $text);
+            $this->assertStringContainsString('Ketua Departemen', $text);
+            $this->assertStringContainsString('Kadep Praktik Industri Phase', $text);
+            $this->assertStringContainsString('196501011990031001', $text);
+            $this->assertStringNotContainsString('Legacy Recipient', $text);
+            $this->assertStringNotContainsString('Legacy Full Address', $text);
+            $this->assertStringNotContainsString('LEGACY/NUMBER/2026', $text);
+            $this->assertSame([], TemplatePlaceholderAssertions::unresolvedPlaceholdersInXml($xml));
+        }
+
+        $this->assertSame(
+            $mediaCounts[LetterDocumentArtifact::PHASE_PRODI_REVIEW],
+            $mediaCounts[LetterDocumentArtifact::PHASE_TENDIK_REVIEW],
+            'Tendik and Prodi phases must not add paraf or Kadep TTD images.',
+        );
+        $this->assertGreaterThan(
+            $mediaCounts[LetterDocumentArtifact::PHASE_PRODI_REVIEW],
+            $mediaCounts[LetterDocumentArtifact::PHASE_DEPARTEMEN_REVIEW],
+            'Departemen phase must add the pengantar paraf placement.',
+        );
+        $this->assertGreaterThan(
+            $mediaCounts[LetterDocumentArtifact::PHASE_DEPARTEMEN_REVIEW],
+            $mediaCounts[LetterDocumentArtifact::PHASE_MAHASISWA_REVIEW],
+            'Mahasiswa phase must add the pengantar Kadep TTD placement.',
+        );
+
+        $fresh = $application->fresh();
+        $this->assertNull($fresh->nomor_surat_pengantar);
+        $this->assertFalse(Storage::disk('public')->exists('surat-pengantar-praktik-industri/generated'));
+        $this->assertDatabaseCount('letter_document_artifacts', 0);
+    }
+
+    public function test_tendik_phase_does_not_require_numbers_paraf_or_kadep_signature(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication(['signature_path' => null]);
+        config(['surat.global_paraf_path' => storage_path('app/testing/missing-praktik industri-paraf.png')]);
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+
+        $this->assertTrue(Storage::disk('local')->exists($path));
+        $this->assertSame([], TemplatePlaceholderAssertions::unresolvedPlaceholdersInXml($this->docxXml($path)));
+    }
+
+    public function test_prodi_phase_requires_only_pengantar_number(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_PRODI_REVIEW,
+            [
+                'nomor_surat_pengantar' => 'MAG/PENGANTAR/PENDING/001',
+                'tanggal_surat' => '2026-05-21',
+                'official_kadep' => $kadep,
+            ],
+        );
+
+        $this->assertTrue(Storage::disk('local')->exists($path));
+        $xml = $this->docxXml($path);
+        $this->assertSame([], TemplatePlaceholderAssertions::unresolvedPlaceholdersInXml($xml));
+        $this->assertStringContainsString('MAG/PENGANTAR/PENDING/001', $this->plainText($xml));
+        $this->assertStringNotContainsString('MAG/TUGAS', $this->plainText($xml));
+    }
+
+    public function test_departemen_phase_requires_kaprodi_paraf(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        \App\Models\User::query()->where('sub_role', 'kaprodi')->update(['signature_path' => null]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('paraf belum tersedia');
+
+        $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_DEPARTEMEN_REVIEW,
+            $this->numberedOverrides($kadep),
+        );
+    }
+
+    public function test_mahasiswa_phase_requires_kadep_signature(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication(['signature_path' => null]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('tanda tangan Kadep belum tersedia');
+
+        $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_MAHASISWA_REVIEW,
+            $this->numberedOverrides($kadep),
+        );
+    }
+
+    public function test_required_explicit_field_is_not_filled_from_legacy_alias(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update([
+            'jabatan_penerima' => null,
+            'nama_penerima' => 'Legacy Position Must Not Render',
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('jabatan penerima wajib tersedia');
+
+        $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+    }
+
+    public function test_changing_legacy_aggregates_does_not_change_rendered_final_text(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        $service = $this->service();
+        $overrides = $this->numberedOverrides($kadep);
+
+        $beforePath = $service->generateDocumentForPhase($application->fresh(), LetterDocumentArtifact::PHASE_PRODI_REVIEW, $overrides);
+        $beforeText = $this->plainText($this->docxXml($beforePath));
+
+        $application->update([
+            'nama_penerima' => 'Legacy Recipient Changed',
+        ]);
+
+        $afterPath = $service->generateDocumentForPhase($application->fresh(), LetterDocumentArtifact::PHASE_PRODI_REVIEW, $overrides);
+        $afterText = $this->plainText($this->docxXml($afterPath));
+
+        $this->assertSame($beforeText, $afterText);
+        $this->assertStringNotContainsString('LEGACY/CHANGED/999', $afterText);
+        $this->assertStringNotContainsString('Legacy Recipient Changed', $afterText);
+        $this->assertStringNotContainsString('Legacy Full Address Changed', $afterText);
+        $this->assertStringNotContainsString('Legacy Range Changed', $afterText);
+    }
+
+    /**
+     * @param array<string, mixed> $kadepAttributes
+     * @return array{0: SuratPengantarPraktikIndustriApplication, 1: \App\Models\User}
+     */
+    private function phaseApplication(array $kadepAttributes = []): array
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        Storage::disk('public')->put('profiles/signatures/praktik industri-kadep.png', $this->pngBytes());
+        $this->tempParafPath = tempnam(sys_get_temp_dir(), 'pi_paraf_') . '.png';
+        file_put_contents($this->tempParafPath, $this->pngBytes());
+        config(['surat.global_paraf_path' => $this->tempParafPath]);
+
+        $department = $this->department(['name' => 'Departemen Teknik Elektro dan Informatika']);
+        $department->faculty()->update(['name' => 'Sekolah Vokasi UGM']);
+        $program = $this->studyProgram($department, [
+            'name' => 'Teknologi Rekayasa Perangkat Lunak',
+            'code' => 'TRPL',
+        ]);
+        [$student] = $this->completeMahasiswa([
+            'name' => 'Mahasiswa Praktik Industri Phase',
+        ], [
+            'nim' => '22/493038/SV/20654',
+            'nama_lengkap' => 'Mahasiswa Praktik Industri Phase',
+        ], $program);
+
+        // The printed Prodi paraf is the Kaprodi's own uploaded paraf.
+        $this->akademik('kaprodi', ['study_program_id' => $program->id]);
+
+        $kadep = $this->akademik('kadep', array_merge([
+            'department_id' => $department->id,
+            'name' => 'Kadep Praktik Industri Phase',
+            'nip' => '196501011990031001',
+            'signature_path' => 'profiles/signatures/praktik industri-kadep.png',
+        ], $kadepAttributes));
+
+        $application = $this->praktikIndustriApplication($student, [
+            'nomor_surat_pengantar' => null,
+            'nama_penerima' => 'Legacy Recipient',
+            'jabatan_penerima' => 'Kepala Operasional Mitra',
+            'nama_perusahaan' => 'PT Final Praktik Industri',
+            'alamat_jalan' => 'Jl. Kaliurang No. 10',
+            'alamat_kelurahan' => 'Caturtunggal',
+            'alamat_kecamatan' => 'Depok',
+            'alamat_kota_kabupaten' => 'Sleman',
+            'alamat_provinsi' => 'Daerah Istimewa Yogyakarta',
+            'kode_pos' => '55281',
+            'tgl_mulai' => '2026-06-01',
+            'tgl_selesai' => '2026-08-31',
+            'dosen_pembimbing_dpa' => 'Dr. Pembimbing Resmi',
+            'peran' => 'Backend Engineer Intern',
+            'submitted_at' => '2026-05-20 09:00:00',
+        ]);
+
+        return [$application, $kadep];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function numberedOverrides(\App\Models\User $kadep): array
+    {
+        return [
+            'nomor_surat_pengantar' => 'MAG/PENGANTAR/PENDING/001',
+            'tanggal_surat' => '2026-05-21',
+            'official_kadep' => $kadep,
+        ];
+    }
+
+    private function service(): SuratPengantarPraktikIndustriDocumentGenerationService
+    {
+        return $this->app->make(SuratPengantarPraktikIndustriDocumentGenerationService::class);
+    }
+
+    private function requirePraktikIndustriTemplateCache(): string
+    {
+        $cachePath = config('surat.template_surat_pengantar_praktik_industri_cache_path');
+        if (!is_string($cachePath) || !is_file($cachePath)) {
+            $this->markTestSkipped('Praktik Industri template cache is not present in this environment.');
+        }
+
+        $header = file_get_contents($cachePath, false, null, 0, 2);
+        $this->assertSame('PK', $header, 'Praktik Industri template cache must be a DOCX ZIP archive.');
+
+        return $cachePath;
+    }
+
+    private function pngBytes(): string
+    {
+        return base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            true,
+        );
+    }
+
+    private function docxXml(string $localPath): string
+    {
+        return implode("\n", TemplatePlaceholderAssertions::wordXmlEntries(Storage::disk('local')->path($localPath)));
+    }
+
+    private function plainText(string $xml): string
+    {
+        return html_entity_decode((string) preg_replace('/<[^>]+>/', '', $xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+    }
+
+    private function mediaCount(string $localPath): int
+    {
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open(Storage::disk('local')->path($localPath)) === true);
+
+        $count = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            if (is_string($name) && preg_match('#^word/media/#', $name) === 1) {
+                $count++;
+            }
+        }
+
+        $zip->close();
+
+        return $count;
+    }
+}

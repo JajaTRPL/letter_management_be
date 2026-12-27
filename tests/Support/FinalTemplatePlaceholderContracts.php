@@ -254,6 +254,11 @@ final class FinalTemplatePlaceholderContracts
                 'name' => 'Surat Tugas',
                 'placeholders' => self::SURAT_TUGAS,
             ],
+            'surat-pengantar-praktik-industri' => [
+                'name' => 'Surat Pengantar Praktik Industri',
+                // Same placeholders as Surat Pengantar Magang.
+                'placeholders' => self::MAGANG,
+            ],
             'surat-izin-penelitian' => [
                 'name' => 'Surat Izin Penelitian',
                 'placeholders' => self::SURAT_IZIN_PENELITIAN,

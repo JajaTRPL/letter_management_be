@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ScholarshipApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\SuratTugasApplication;
 use Illuminate\Support\Facades\Cache;
 
@@ -43,6 +44,7 @@ class SuratAnalyticsService
         'surat-tugas' => '2–5 Hari Kerja',
         // Same Tendik → Kaprodi → Kadep chain as Surat Tugas.
         'surat-izin-penelitian' => '2–5 Hari Kerja',
+        'surat-pengantar-praktik-industri' => '2–5 Hari Kerja',
     ];
 
     /**
@@ -72,7 +74,8 @@ class SuratAnalyticsService
         // letter type identically.
         $recentResults = collect($this->queryCompletedDurations(now()->subDays(30)))
             ->merge($this->queryCompletedSuratTugasDurations(now()->subDays(30)))
-            ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, now()->subDays(30)));
+            ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, now()->subDays(30)))
+            ->merge($this->queryCompletedStandaloneDurations(SuratPengantarPraktikIndustriApplication::class, now()->subDays(30)));
 
         // Pass 2: Query ALL history (only used as fallback)
         $allResults = null;
@@ -100,7 +103,8 @@ class SuratAnalyticsService
             if ($allResults === null) {
                 $allResults = collect($this->queryCompletedDurations(null))
                     ->merge($this->queryCompletedSuratTugasDurations(null))
-                    ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, null));
+                    ->merge($this->queryCompletedStandaloneDurations(SuratIzinPenelitianApplication::class, null))
+                    ->merge($this->queryCompletedStandaloneDurations(SuratPengantarPraktikIndustriApplication::class, null));
             }
 
             $allGroup = $allResults->get($type);

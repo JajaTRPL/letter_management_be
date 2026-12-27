@@ -10,6 +10,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\User;
 use App\Services\AcademicRoutingService;
 use App\Support\LetterTypeRegistry;
@@ -51,6 +52,7 @@ class LetterReviewSlaScanner
         ProsesLuarNegeriApplication::class,
         SuratTugasApplication::class,
         SuratIzinPenelitianApplication::class,
+        SuratPengantarPraktikIndustriApplication::class,
         ScholarshipApplication::class,
     ];
 

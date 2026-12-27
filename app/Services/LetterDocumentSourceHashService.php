@@ -7,6 +7,7 @@ use App\Models\LetterDocumentArtifact;
 use App\Models\ProsesLuarNegeriApplication;
 use App\Models\ScholarshipApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
@@ -118,6 +119,29 @@ class LetterDocumentSourceHashService
         $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($encoded === false) {
             throw new \RuntimeException('Failed to encode Magang source-hash payload.');
+        }
+
+        return hash('sha256', $encoded);
+    }
+
+    /**
+     * @param array{
+     *     include_nomor_pengantar: bool,
+     *     include_paraf_pengantar: bool,
+     *     include_kadep_ttd_pengantar: bool
+     * } $phaseFlags
+     * @param array<string, mixed> $pendingOverrides
+     */
+    public function hashForPraktikIndustri(
+        SuratPengantarPraktikIndustriApplication $application,
+        string $phase,
+        array $phaseFlags,
+        array $pendingOverrides = [],
+    ): string {
+        $payload = $this->canonicalPraktikIndustriPayload($application, $phase, $phaseFlags, $pendingOverrides);
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) {
+            throw new \RuntimeException('Failed to encode Praktik Industri source-hash payload.');
         }
 
         return hash('sha256', $encoded);
@@ -937,6 +961,109 @@ class LetterDocumentSourceHashService
         return $this->sortRecursive($payload);
     }
 
+    /**
+     * Canonical Surat Pengantar Praktik Industri payload: exactly what the
+     * letter prints. Same contract and render profile as Surat Pengantar Magang.
+     *
+     * @param array{
+     *     include_nomor_pengantar: bool,
+     *     include_paraf_pengantar: bool,
+     *     include_kadep_ttd_pengantar: bool
+     * } $phaseFlags
+     * @param array<string, mixed> $pendingOverrides
+     * @return array<string, mixed>
+     */
+    public function canonicalPraktikIndustriPayload(
+        SuratPengantarPraktikIndustriApplication $application,
+        string $phase,
+        array $phaseFlags,
+        array $pendingOverrides = [],
+    ): array {
+        $application = $this->praktikIndustriApplicationSnapshot($application, $pendingOverrides);
+        $application->loadMissing([
+            'user.studyProgram.department.faculty',
+            'user.department.faculty',
+            'mahasiswaProfile',
+        ]);
+
+        $studentData = $this->profileDataService->forApplication($application);
+        $officialKadep = $this->officialKadepForPayload($application, $pendingOverrides);
+        $departmentDisplay = $this->renderText($studentData['department_display'] ?? null);
+        $renderedDepartmentName = $this->signatoryService->academicOfficeUnitName('kadep', $departmentDisplay);
+        // peran, dosen pembimbing and fakultas are not printed on the letter, so
+        // they must not change the source hash.
+        $renderedTanggalSurat = $this->normalizeRenderedDate(
+            $pendingOverrides['tanggal_surat'] ?? $this->resolvePraktikIndustriTanggalSurat($application, $phase),
+        );
+        $includesParaf = ($phaseFlags['include_paraf_pengantar'] ?? false);
+        $includesKadepTtd = ($phaseFlags['include_kadep_ttd_pengantar'] ?? false);
+
+        $payload = [
+            'letter_type' => SuratPengantarPraktikIndustriApplication::LETTER_TYPE,
+            'application' => [
+                'id' => $application->getKey(),
+                'nomor_surat_pengantar' => ($phaseFlags['include_nomor_pengantar'] ?? false)
+                    ? $this->renderText($application->getAttribute('nomor_surat_pengantar'))
+                    : null,
+                'jabatan_penerima' => $this->renderText($application->getAttribute('jabatan_penerima')),
+                'nama_perusahaan' => $this->renderText($application->getAttribute('nama_perusahaan')),
+                'alamat_jalan' => $this->renderText($application->getAttribute('alamat_jalan')),
+                'alamat_kelurahan' => $this->renderText($application->getAttribute('alamat_kelurahan')),
+                'alamat_kecamatan' => $this->renderText($application->getAttribute('alamat_kecamatan')),
+                'alamat_kota_kabupaten' => $this->renderText($application->getAttribute('alamat_kota_kabupaten')),
+                'alamat_provinsi' => $this->renderText($application->getAttribute('alamat_provinsi')),
+                'kode_pos' => $this->renderText($application->getAttribute('kode_pos')),
+            ],
+            'student' => [
+                'nama' => $this->renderText($studentData['name'] ?? null),
+                'nim' => $this->renderText($studentData['nim'] ?? null),
+                'prodi' => $this->renderText($studentData['program_studi_display'] ?? null),
+                'kode_prodi' => $this->renderText($studentData['study_program_code'] ?? null),
+                'departemen' => $renderedDepartmentName,
+                'study_program_id' => $studentData['study_program_id'] ?? null,
+                'department_id' => $studentData['department_id'] ?? null,
+                'faculty_id' => $studentData['faculty_id'] ?? null,
+            ],
+            'internship' => [
+                'tgl_mulai' => $this->normalizeExplicitRenderedDate($application->getAttribute('tgl_mulai')),
+                'tgl_selesai' => $this->normalizeExplicitRenderedDate($application->getAttribute('tgl_selesai')),
+            ],
+            'phase' => $phase,
+            'phase_flags' => $this->normalizeMagangFlags($phaseFlags),
+            'rendered' => [
+                'profile' => self::MAGANG_RENDER_PROFILE,
+                'tanggal_surat' => $renderedTanggalSurat,
+                'jabatan_kadep' => $this->signatoryService->academicOfficeRoleTitle('kadep'),
+                'departemen' => $renderedDepartmentName,
+                'nama_kadep' => $this->renderText($officialKadep?->getAttribute('name')),
+                'nip_kadep' => $this->signatoryService->nipLikeValue($officialKadep),
+            ],
+            'signatory' => [
+                'kadep_signature' => $includesKadepTtd
+                    ? $this->publicImageMarker($this->signatoryService->signaturePath($officialKadep), 'missing:kadep_signature')
+                    : null,
+                'paraf' => $includesParaf
+                    ? $this->prodiParafMarker($application, 'missing:paraf')
+                    : null,
+            ],
+            'template_marker' => $this->templateMarker('template_surat_pengantar_praktik_industri_cache_path'),
+        ];
+
+        if ($application->isKelompok()) {
+            $payload['group'] = [
+                'jenis_pengajuan' => SuratPengantarPraktikIndustriApplication::JENIS_KELOMPOK,
+                'anggota' => array_map(fn (array $member) => [
+                    'nim' => $this->renderText($member['nim'] ?? null),
+                    'nama' => $this->renderText($member['nama'] ?? null),
+                    'prodi' => $this->renderText($member['prodi'] ?? null),
+                ], $application->anggotaKelompok()),
+            ];
+            $payload['template_marker'] = $this->templateMarker('template_surat_pengantar_praktik_industri_kelompok_cache_path');
+        }
+
+        return $this->sortRecursive($payload);
+    }
+
     private function normalizeFlags(array $flags): array
     {
         $known = ['include_nomor_surat', 'include_prodi_paraf', 'include_kadep_signature'];
@@ -1173,6 +1300,49 @@ class LetterDocumentSourceHashService
     /**
      * @param array<string, mixed> $pendingOverrides
      */
+    private function praktikIndustriApplicationSnapshot(
+        SuratPengantarPraktikIndustriApplication $application,
+        array $pendingOverrides
+    ): SuratPengantarPraktikIndustriApplication {
+        $snapshot = $application->newInstance($application->getAttributes(), true);
+        $snapshot->setAttribute($application->getKeyName(), $application->getKey());
+        $snapshot->exists = $application->exists;
+        $snapshot->setRelations($application->getRelations());
+
+        foreach ([
+            'status',
+            'nomor_surat_pengantar',
+            'jabatan_penerima',
+            'nama_perusahaan',
+            'alamat_jalan',
+            'alamat_kelurahan',
+            'alamat_kecamatan',
+            'alamat_kota_kabupaten',
+            'alamat_provinsi',
+            'kode_pos',
+            'tgl_mulai',
+            'tgl_selesai',
+            'dosen_pembimbing_dpa',
+            'peran',
+            'submitted_at',
+            'tendik_approved_at',
+            'tendik_approved_by',
+            'kaprodi_approved_at',
+            'kaprodi_approved_by',
+            'kadep_approved_at',
+            'kadep_approved_by',
+        ] as $attribute) {
+            if (array_key_exists($attribute, $pendingOverrides)) {
+                $snapshot->setAttribute($attribute, $pendingOverrides[$attribute]);
+            }
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * @param array<string, mixed> $pendingOverrides
+     */
     private function officialKadepForPayload(Model $application, array $pendingOverrides): ?User
     {
         foreach (['official_kadep', 'kadep_user'] as $key) {
@@ -1213,6 +1383,20 @@ class LetterDocumentSourceHashService
     }
 
     private function resolveMagangTanggalSurat(SuratPengantarMagangApplication $application, string $phase): mixed
+    {
+        if ($phase === LetterDocumentArtifact::PHASE_TENDIK_REVIEW) {
+            return $application->getAttribute('submitted_at')
+                ?? $application->getAttribute('created_at')
+                ?? Carbon::now();
+        }
+
+        return $application->getAttribute('tendik_approved_at')
+            ?? $application->getAttribute('submitted_at')
+            ?? $application->getAttribute('created_at')
+            ?? Carbon::now();
+    }
+
+    private function resolvePraktikIndustriTanggalSurat(SuratPengantarPraktikIndustriApplication $application, string $phase): mixed
     {
         if ($phase === LetterDocumentArtifact::PHASE_TENDIK_REVIEW) {
             return $application->getAttribute('submitted_at')

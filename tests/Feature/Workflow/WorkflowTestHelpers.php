@@ -12,6 +12,7 @@ use App\Models\ScholarshipApplication;
 use App\Models\StudyProgram;
 use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\User;
 use App\Support\LetterAttachmentDefinitionRegistry;
@@ -173,6 +174,34 @@ trait WorkflowTestHelpers
             'status' => SuratPengantarMagangApplication::STATUS_SUBMITTED,
             'submitted_at' => now(),
         ], $attributes), ['proposal_kegiatan_magang_path']);
+    }
+
+    private function praktikIndustriApplication(?User $student = null, array $attributes = []): SuratPengantarPraktikIndustriApplication
+    {
+        [$student, $profile] = $student
+            ? [$student, $student->mahasiswaProfile]
+            : $this->completeMahasiswa();
+
+        return SuratPengantarPraktikIndustriApplication::create(array_merge([
+            'user_id' => $student->id,
+            'mahasiswa_profile_id' => $profile?->id,
+            'nama_penerima' => 'HR Department',
+            'jabatan_penerima' => 'Kepala Divisi Teknologi',
+            'nama_perusahaan' => 'PT Test',
+            'alamat_jalan' => 'Jl. Test No. 1',
+            'alamat_kelurahan' => 'Caturtunggal',
+            'alamat_kecamatan' => 'Depok',
+            'alamat_kota_kabupaten' => 'Sleman',
+            'alamat_provinsi' => 'Daerah Istimewa Yogyakarta',
+            'kode_pos' => '55281',
+            'peran' => 'Software Engineer Intern',
+            'tgl_mulai' => '2026-06-01',
+            'tgl_selesai' => '2026-08-31',
+            'dosen_pembimbing_dpa' => 'Dr. Test',
+            'nomor_surat_pengantar' => null,
+            'status' => SuratPengantarPraktikIndustriApplication::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ], $attributes));
     }
 
     private function suratTugasApplication(?User $student = null, array $attributes = []): SuratTugasApplication
@@ -483,6 +512,25 @@ trait WorkflowTestHelpers
             });
 
         $this->app->instance(\App\Services\SuratPengantarMagangPreviewGenerationService::class, $mock);
+
+        return $mock;
+    }
+
+    private function mockPraktikIndustriPreviewGenerationAlwaysReady(): \Mockery\MockInterface
+    {
+        $mock = \Mockery::mock(\App\Services\SuratPengantarPraktikIndustriPreviewGenerationService::class);
+        $mock->shouldReceive('generateForPhase')
+            ->zeroOrMoreTimes()
+            ->andReturnUsing(function ($application, string $phase) {
+                return \App\Models\LetterDocumentArtifact::make([
+                    'letter_type' => \App\Models\SuratPengantarPraktikIndustriApplication::LETTER_TYPE,
+                    'application_id' => $application->getKey(),
+                    'phase' => $phase,
+                    'status' => \App\Models\LetterDocumentArtifact::STATUS_READY,
+                ]);
+            });
+
+        $this->app->instance(\App\Services\SuratPengantarPraktikIndustriPreviewGenerationService::class, $mock);
 
         return $mock;
     }

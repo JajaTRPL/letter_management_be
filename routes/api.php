@@ -194,6 +194,12 @@ Route::middleware('throttle:api')->group(function () {
             [\App\Http\Controllers\MagangSupportingDocumentController::class, 'preview']
         );
 
+        // Surat Pengantar Praktik Industri proposal preview, same pattern.
+        Route::get(
+            '/surat-pengantar-praktik-industri/{application}/supporting-documents/{field}/preview',
+            [\App\Http\Controllers\PraktikIndustriSupportingDocumentController::class, 'preview']
+        );
+
         // Surat Tugas supporting-document preview bytes (proposal + uploaded
         // Surat Pengantar Magang PDF). Same role-scoped, inline pattern.
         Route::get(
@@ -460,6 +466,14 @@ Route::middleware('throttle:api')->group(function () {
                 Route::patch('/{application}/revise', [\App\Http\Controllers\SuratPengantarMagangController::class, 'reviseByTendik']);
             });
 
+            Route::prefix('surat-pengantar-praktik-industri')->group(function () {
+                Route::get('/{application}', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'showForReviewer']);
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratPengantarPraktikIndustriGeneratedPreviewController::class, 'tendik']);
+                Route::patch('/{application}/approve', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'approveByTendik']);
+                Route::patch('/{application}/reject', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'rejectByTendik']);
+                Route::patch('/{application}/revise', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'reviseByTendik']);
+            });
+
             Route::prefix('surat-keterangan-aktif')->group(function () {
                 Route::get('/{application}', [\App\Http\Controllers\SuratKeteranganAktifController::class, 'showForReviewer']);
                 Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratKeteranganAktifGeneratedPreviewController::class, 'tendik']);
@@ -527,6 +541,14 @@ Route::middleware('throttle:api')->group(function () {
                 Route::patch('/{application}/approve', [\App\Http\Controllers\SuratPengantarMagangController::class, 'approveByAkademik']);
                 Route::patch('/{application}/reject', [\App\Http\Controllers\SuratPengantarMagangController::class, 'rejectByAkademik']);
                 Route::patch('/{application}/revise', [\App\Http\Controllers\SuratPengantarMagangController::class, 'reviseByAkademik']);
+            });
+
+            Route::prefix('surat-pengantar-praktik-industri')->group(function () {
+                Route::get('/{application}', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'showForReviewer']);
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratPengantarPraktikIndustriGeneratedPreviewController::class, 'akademik']);
+                Route::patch('/{application}/approve', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'approveByAkademik']);
+                Route::patch('/{application}/reject', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'rejectByAkademik']);
+                Route::patch('/{application}/revise', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'reviseByAkademik']);
             });
 
             Route::prefix('surat-keterangan-aktif')->group(function () {
@@ -621,6 +643,7 @@ Route::middleware('throttle:api')->group(function () {
             Route::post('/letters/{letterType}/{application}/cancel-revision', \App\Http\Controllers\Mahasiswa\LetterRevisionCancellationController::class)
                 ->whereIn('letterType', [
                     'surat-pengantar-magang',
+                    'surat-pengantar-praktik-industri',
                     'surat-tugas',
                     'surat-izin-penelitian',
                     'surat-keterangan-aktif',
@@ -658,6 +681,19 @@ Route::middleware('throttle:api')->group(function () {
                 Route::get('/{application}/final-download', \App\Http\Controllers\SuratPengantarMagangFinalDownloadController::class);
                 Route::post('/{application}/complete', [\App\Http\Controllers\SuratPengantarMagangController::class, 'complete']);
                 Route::get('/{application}', [\App\Http\Controllers\SuratPengantarMagangController::class, 'showForMahasiswa']);
+            });
+
+            Route::prefix('surat-pengantar-praktik-industri')->group(function () {
+                Route::get('/applications', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'getApplications']);
+                Route::get('/draft', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'getDraft']);
+                Route::post('/draft', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'saveDraft']);
+                Route::post('/submit', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'submitApplication']);
+                Route::get('/lookup-nim', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'lookupNim'])
+                    ->middleware('throttle:magang-nim-lookup');
+                Route::get('/{application}/generated-preview', [\App\Http\Controllers\SuratPengantarPraktikIndustriGeneratedPreviewController::class, 'mahasiswa']);
+                Route::get('/{application}/final-download', \App\Http\Controllers\SuratPengantarPraktikIndustriFinalDownloadController::class);
+                Route::post('/{application}/complete', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'complete']);
+                Route::get('/{application}', [\App\Http\Controllers\SuratPengantarPraktikIndustriController::class, 'showForMahasiswa']);
             });
 
             Route::prefix('surat-tugas')->group(function () {

@@ -8,6 +8,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -28,6 +29,7 @@ class LetterTaskCursorFeedService
         ProsesLuarNegeriApplication::LETTER_TYPE => ProsesLuarNegeriApplication::class,
         SuratTugasApplication::LETTER_TYPE => SuratTugasApplication::class,
         SuratIzinPenelitianApplication::LETTER_TYPE => SuratIzinPenelitianApplication::class,
+        SuratPengantarPraktikIndustriApplication::LETTER_TYPE => SuratPengantarPraktikIndustriApplication::class,
     ];
 
     private const TENDIK_RELATIONS = [
@@ -106,6 +108,14 @@ class LetterTaskCursorFeedService
                     ],
                     true
                 ),
+                $this->tendikBranch(
+                    $user,
+                    SuratPengantarPraktikIndustriApplication::LETTER_TYPE,
+                    [
+                        SuratPengantarPraktikIndustriApplication::STATUS_SUBMITTED,
+                    ],
+                    true
+                ),
             ],
             $request,
             self::TENDIK_RELATIONS
@@ -150,6 +160,12 @@ class LetterTaskCursorFeedService
                     $user,
                     SuratIzinPenelitianApplication::LETTER_TYPE,
                     $this->historicalStatuses(SuratIzinPenelitianApplication::class),
+                    true
+                ),
+                $this->tendikBranch(
+                    $user,
+                    SuratPengantarPraktikIndustriApplication::LETTER_TYPE,
+                    $this->historicalStatuses(SuratPengantarPraktikIndustriApplication::class),
                     true
                 ),
             ],

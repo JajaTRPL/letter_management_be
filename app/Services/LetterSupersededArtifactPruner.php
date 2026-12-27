@@ -10,6 +10,7 @@ use App\Models\SuratKeteranganAktifApplication;
 use App\Models\SuratPengantarMagangApplication;
 use App\Models\SuratTugasApplication;
 use App\Models\SuratIzinPenelitianApplication;
+use App\Models\SuratPengantarPraktikIndustriApplication;
 use App\Support\LetterAttachmentDefinitionRegistry;
 use App\Support\LetterWorkflowStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,7 @@ class LetterSupersededArtifactPruner
         ProsesLuarNegeriApplication::class => ProsesLuarNegeriPhaseResolver::class,
         SuratTugasApplication::class => SuratTugasPhaseResolver::class,
         SuratIzinPenelitianApplication::class => SuratIzinPenelitianPhaseResolver::class,
+        SuratPengantarPraktikIndustriApplication::class => SuratPengantarPraktikIndustriPhaseResolver::class,
         ScholarshipApplication::class => BeasiswaPhaseResolver::class,
     ];
 
