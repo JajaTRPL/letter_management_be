@@ -128,6 +128,39 @@ class SuratTugasPhaseDocumentGenerationTest extends TestCase
         );
     }
 
+    public function test_ampersand_and_angle_brackets_are_printed_and_keep_the_docx_valid(): void
+    {
+        // Own small template, so this also runs without the cached one.
+        $word = new \PhpOffice\PhpWord\PhpWord();
+        $section = $word->addSection();
+        foreach (['nama_perusahaan', 'posisi', 'kegiatan', 'nama'] as $placeholder) {
+            $section->addText('${' . $placeholder . '}');
+        }
+        $template = tempnam(sys_get_temp_dir(), 'st_template_');
+        \PhpOffice\PhpWord\IOFactory::createWriter($word, 'Word2007')->save($template);
+        config(['surat.template_surat_tugas_cache_path' => $template]);
+
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update([
+            'nama_perusahaan' => 'PT PLN Jakarta & Banten',
+            'posisi' => 'IT <Support> & Network',
+        ]);
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+
+        foreach (TemplatePlaceholderAssertions::wordXmlEntries(Storage::disk('local')->path($path)) as $entry => $entryXml) {
+            $this->assertTrue((new \DOMDocument())->loadXML($entryXml), "{$entry} must stay well-formed");
+        }
+        $text = $this->plainText($this->docxXml($path));
+        $this->assertStringContainsString('PT PLN Jakarta & Banten', $text);
+        $this->assertStringContainsString('IT <Support> & Network', $text);
+        @unlink($template);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private function phaseApplication(array $kadepAttributes = []): array

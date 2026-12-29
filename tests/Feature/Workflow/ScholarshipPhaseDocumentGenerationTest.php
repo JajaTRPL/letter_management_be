@@ -133,6 +133,19 @@ class ScholarshipPhaseDocumentGenerationTest extends TestCase
         $this->assertFalse(method_exists(ScholarshipAutomationService::class, 'deleteGeneratedDocument'));
     }
 
+    public function test_ampersand_and_angle_brackets_are_printed_and_keep_the_docx_valid(): void
+    {
+        [$application] = $this->phaseApplication();
+        \App\Models\User::query()->where('sub_role', 'kadep')->update(['name' => 'Kadep & <Uji>']);
+
+        $path = $this->phaseService()->generateDocumentForPhase($application->fresh(), LetterDocumentArtifact::PHASE_TENDIK_REVIEW);
+        $xml = $this->docxEntry($path, 'word/document.xml');
+
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($xml), 'document.xml must stay well-formed');
+        $this->assertStringContainsString('Kadep & <Uji>', $dom->textContent);
+    }
+
     /**
      * @param array<string, mixed> $applicationAttributes
      * @return array{0: ScholarshipApplication}

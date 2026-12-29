@@ -181,6 +181,30 @@ class SuratIzinPenelitianDocumentGenerationTest extends TestCase
         $this->assertNotSame($original, $hash($application->fresh()), 'A rendered field must change the hash.');
     }
 
+    public function test_ampersand_and_angle_brackets_are_printed_and_keep_the_docx_valid(): void
+    {
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update([
+            'nama_instansi' => 'Suitmedia R&D',
+            'objek_penelitian' => 'proyek <Website> & Aplikasi',
+            'data_dibutuhkan' => 'proses bisnis & nilai > 3',
+        ]);
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+
+        foreach (TemplatePlaceholderAssertions::wordXmlEntries(Storage::disk('local')->path($path)) as $entry => $entryXml) {
+            $this->assertTrue((new \DOMDocument())->loadXML($entryXml), "{$entry} must stay well-formed");
+        }
+        $text = $this->plainText($this->docxXml($path));
+        $this->assertStringContainsString('Suitmedia R&D', $text);
+        $this->assertStringContainsString('proyek <Website> & Aplikasi', $text);
+        $this->assertStringContainsString('proses bisnis & nilai > 3', $text);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /**

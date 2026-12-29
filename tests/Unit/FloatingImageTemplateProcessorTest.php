@@ -21,6 +21,57 @@ class FloatingImageTemplateProcessorTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_special_characters_are_printed_literally_and_keep_the_document_valid(): void
+    {
+        $values = [
+            'Manager Talent Acquisition & Learning',
+            'R&D <Unit> "A" \'B\'',
+            'IPK > 3 dan < 4',
+            'A &amp; B',
+        ];
+        $template = $this->makeTemplate(['${v0}', '${v1}', '${v2}', '${v3}', '${baris}']);
+
+        $processor = new FloatingImageTemplateProcessor($template);
+        foreach ($values as $i => $value) {
+            $processor->setValue('v' . $i, $value);
+        }
+        $processor->setValue('baris', "Satu & Dua\nTiga");
+
+        [$xml] = $this->saveAndRead($processor);
+
+        $dom = new \DOMDocument();
+        $this->assertTrue($dom->loadXML($xml), 'document.xml must stay well-formed');
+        $texts = [];
+        foreach ($dom->getElementsByTagName('p') as $paragraph) {
+            $texts[] = $paragraph->textContent;
+        }
+        $this->assertSame([...$values, 'Satu & DuaTiga'], array_slice($texts, 0, 5));
+        $this->assertStringContainsString('<w:br/>', $xml, 'line breaks must keep working');
+    }
+
+    public function test_array_values_are_escaped_too(): void
+    {
+        $processor = new FloatingImageTemplateProcessor($this->makeTemplate(['${a}', '${b}']));
+        $processor->setValue(['a', 'b'], ['X & Y', '<Z>']);
+
+        [$xml] = $this->saveAndRead($processor);
+
+        $this->assertStringContainsString('X &amp; Y', $xml);
+        $this->assertStringContainsString('&lt;Z&gt;', $xml);
+    }
+
+    public function test_every_letter_service_fills_its_template_through_the_escaping_processor(): void
+    {
+        $found = 0;
+        foreach (glob(dirname(__DIR__, 2) . '/app/Services/*.php') as $file) {
+            $code = (string) file_get_contents($file);
+            $this->assertDoesNotMatchRegularExpression('/new\s+\\\\?(?:PhpOffice\\\\PhpWord\\\\)?TemplateProcessor\(/', $code, basename($file));
+            $found += substr_count($code, 'new FloatingImageTemplateProcessor(');
+        }
+
+        $this->assertSame(7, $found, 'one per letter type');
+    }
+
     public function test_paraf_becomes_floating_picture_next_to_its_line(): void
     {
         $template = $this->makeTemplate(['${nama_kadep}', 'NIP. ${nip_kadep} ${paraf}']);

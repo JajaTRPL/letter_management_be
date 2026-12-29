@@ -270,6 +270,29 @@ class SuratPengantarPraktikIndustriPhaseDocumentGenerationTest extends TestCase
         $this->assertStringNotContainsString('Legacy Range Changed', $afterText);
     }
 
+    public function test_ampersand_and_angle_brackets_are_printed_and_keep_the_docx_valid(): void
+    {
+        $this->requirePraktikIndustriTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update([
+            'jabatan_penerima' => 'Manager Talent Acquisition & Learning',
+            'nama_perusahaan' => 'PT <Uji> R&D',
+        ]);
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+
+        foreach (TemplatePlaceholderAssertions::wordXmlEntries(Storage::disk('local')->path($path)) as $entry => $entryXml) {
+            $this->assertTrue((new \DOMDocument())->loadXML($entryXml), "{$entry} must stay well-formed");
+        }
+        $text = $this->plainText($this->docxXml($path));
+        $this->assertStringContainsString('Manager Talent Acquisition & Learning', $text);
+        $this->assertStringContainsString('PT <Uji> R&D', $text);
+    }
+
     /**
      * @param array<string, mixed> $kadepAttributes
      * @return array{0: SuratPengantarPraktikIndustriApplication, 1: \App\Models\User}

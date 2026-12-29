@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\TemplateProcessor;
 
 /**
@@ -26,6 +27,34 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
     private const EMU_PER_PT = 12700;
 
     private int $floatingDrawingId = 9000;
+
+    /**
+     * Fills a placeholder with plain text. PhpWord writes the value into the
+     * document XML as is, so a "&", "<" or ">" typed by a student ("Talent
+     * Acquisition & Learning") produced a broken .docx that Gotenberg rejects.
+     * Every letter type fills its template through this class, so escaping
+     * here covers all of them. Callers must pass unescaped text.
+     *
+     * @param mixed $search see TemplateProcessor::setValue()
+     * @param mixed $replace see TemplateProcessor::setValue()
+     * @param int $limit see TemplateProcessor::setValue()
+     */
+    public function setValue($search, $replace, $limit = self::MAXIMUM_REPLACEMENTS_DEFAULT): void
+    {
+        // PhpWord escapes by itself when this global setting is on.
+        if (!Settings::isOutputEscapingEnabled()) {
+            $replace = is_array($replace)
+                ? array_map(self::escapeText(...), $replace)
+                : self::escapeText($replace);
+        }
+
+        parent::setValue($search, $replace, $limit);
+    }
+
+    private static function escapeText(mixed $value): string
+    {
+        return htmlspecialchars(static::ensureUtf8Encoded($value), ENT_NOQUOTES | ENT_XML1, 'UTF-8');
+    }
 
     /**
      * Same arguments as setImageValue() for a single placeholder, plus the

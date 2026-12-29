@@ -220,6 +220,29 @@ class SuratKeteranganAktifPhaseDocumentGenerationTest extends TestCase
         ]);
     }
 
+    public function test_ampersand_and_angle_brackets_are_printed_and_keep_the_docx_valid(): void
+    {
+        $this->requireSkaTemplateCache();
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update([
+            'keperluan' => 'Beasiswa A & B <2026>',
+            'instansi_orang_tua_wali' => 'CV Maju & Jaya',
+        ]);
+
+        $path = $this->service()->generateDocumentForPhase(
+            $application->fresh(),
+            LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+            ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+        );
+
+        foreach (TemplatePlaceholderAssertions::wordXmlEntries(Storage::disk('local')->path($path)) as $entry => $entryXml) {
+            $this->assertTrue((new \DOMDocument())->loadXML($entryXml), "{$entry} must stay well-formed");
+        }
+        $text = $this->plainText($this->docxXml($path));
+        $this->assertStringContainsString('Beasiswa A & B <2026>', $text);
+        $this->assertStringContainsString('CV Maju & Jaya', $text);
+    }
+
     /**
      * @param array<string, mixed> $kadepAttributes
      * @return array{0: SuratKeteranganAktifApplication, 1: \App\Models\User}
