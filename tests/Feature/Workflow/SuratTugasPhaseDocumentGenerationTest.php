@@ -113,6 +113,45 @@ class SuratTugasPhaseDocumentGenerationTest extends TestCase
         $this->assertSame([], TemplatePlaceholderAssertions::unresolvedPlaceholdersInXml($this->docxXml($path)));
     }
 
+    public function test_dash_as_advisor_is_accepted_and_printed(): void
+    {
+        $template = $this->useAdvisorOnlyTemplate();
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update(['dosen_pembimbing_dpa' => '-']);
+
+        try {
+            $path = $this->service()->generateDocumentForPhase(
+                $application->fresh(),
+                LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+                ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+            );
+        } finally {
+            @unlink($template);
+        }
+
+        $this->assertStringContainsString('Pembimbing: [-]', $this->plainText($this->docxXml($path)));
+    }
+
+    public function test_empty_advisor_is_still_rejected(): void
+    {
+        $template = $this->useAdvisorOnlyTemplate();
+        [$application, $kadep] = $this->phaseApplication();
+        $application->update(['dosen_pembimbing_dpa' => null]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('DPA wajib tersedia');
+
+        try {
+            $this->service()->generateDocumentForPhase(
+                $application->fresh(),
+                LetterDocumentArtifact::PHASE_TENDIK_REVIEW,
+                ['tanggal_surat' => '2026-05-20', 'official_kadep' => $kadep],
+            );
+        } finally {
+            @unlink($template);
+        }
+    }
+
     public function test_mahasiswa_phase_requires_kadep_signature(): void
     {
         $this->requireSuratTugasTemplateCache();
@@ -162,6 +201,18 @@ class SuratTugasPhaseDocumentGenerationTest extends TestCase
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Own small template, so these tests also run without the cached one. */
+    private function useAdvisorOnlyTemplate(): string
+    {
+        $word = new \PhpOffice\PhpWord\PhpWord();
+        $word->addSection()->addText('Pembimbing: [${dpa}]');
+        $template = tempnam(sys_get_temp_dir(), 'st_template_');
+        \PhpOffice\PhpWord\IOFactory::createWriter($word, 'Word2007')->save($template);
+        config(['surat.template_surat_tugas_cache_path' => $template]);
+
+        return $template;
+    }
 
     private function phaseApplication(array $kadepAttributes = []): array
     {

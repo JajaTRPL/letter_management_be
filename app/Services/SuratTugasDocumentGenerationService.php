@@ -89,6 +89,7 @@ class SuratTugasDocumentGenerationService
                 $overrides,
             );
             $this->assertRequiredTextValues($payload, $phaseFlags);
+            $this->assertAdvisorFilled($renderApplication);
 
             $templateProcessor = new FloatingImageTemplateProcessor($tempTemplatePath);
             $this->mapTextPlaceholders($templateProcessor, $payload, $phaseFlags);
@@ -268,7 +269,6 @@ class SuratTugasDocumentGenerationService
             'student.prodi' => 'program studi mahasiswa',
             'student.departemen' => 'departemen mahasiswa',
             'student.fakultas' => 'fakultas mahasiswa',
-            'internship.dpa' => 'DPA',
             'internship.tgl_mulai' => 'tanggal mulai',
             'internship.tgl_selesai' => 'tanggal selesai',
             'rendered.jabatan_kadep' => 'jabatan Kadep',
@@ -284,6 +284,17 @@ class SuratTugasDocumentGenerationService
             if (!$this->hasRequiredValue($this->valueAtPath($payload, $path))) {
                 throw new RuntimeException("Dokumen Surat Tugas tidak dapat dibuat: {$label} wajib tersedia.");
             }
+        }
+    }
+
+    /**
+     * Students without an advisor yet enter "-", which is printed as is. The
+     * payload also turns an empty value into "-", so the stored value is checked.
+     */
+    private function assertAdvisorFilled(SuratTugasApplication $application): void
+    {
+        if (trim((string) $application->getAttribute('dosen_pembimbing_dpa')) === '') {
+            throw new RuntimeException('Dokumen Surat Tugas tidak dapat dibuat: DPA wajib tersedia.');
         }
     }
 
