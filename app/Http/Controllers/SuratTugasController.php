@@ -804,7 +804,7 @@ class SuratTugasController extends Controller
 
         return [
             'nama_perusahaan' => 'nullable|string|max:255',
-            'kegiatan' => 'nullable|string|max:500',
+            'kegiatan' => 'nullable|string|max:1000',
             'posisi' => 'nullable|string|max:255',
             'dosen_pembimbing_dpa' => 'nullable|string|max:255',
             'tgl_mulai' => 'nullable|date',
@@ -827,7 +827,7 @@ class SuratTugasController extends Controller
 
         return [
             'nama_perusahaan' => 'required|string|max:255',
-            'kegiatan' => 'required|string|max:500',
+            'kegiatan' => 'required|string|max:1000',
             'posisi' => 'required|string|max:255',
             'dosen_pembimbing_dpa' => 'required|string|max:255',
             'tgl_mulai' => 'required|date',
