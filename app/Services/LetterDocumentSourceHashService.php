@@ -32,6 +32,7 @@ class LetterDocumentSourceHashService
     private const MAGANG_RENDER_PROFILE = 'magang-docx-gotenberg-v1-final-contract-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
     private const SURAT_TUGAS_RENDER_PROFILE = 'surat-tugas-docx-gotenberg-v1-contract-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
     private const SURAT_IZIN_PENELITIAN_RENDER_PROFILE = 'surat-izin-penelitian-docx-gotenberg-v1-signature-footprint-v1-ttd-200x105-tight-paraf-nip-end-left';
+    private const SURAT_IZIN_PENELITIAN_KELOMPOK_LAYOUT = 'compact-v1-11pt-ttd-200x80';
 
     public function __construct(
         private ?AcademicSignatoryService $signatoryService = null,
@@ -435,6 +436,7 @@ class LetterDocumentSourceHashService
             }
             $payload['group'] = [
                 'jenis_pengajuan' => SuratIzinPenelitianApplication::JENIS_KELOMPOK,
+                'layout' => self::SURAT_IZIN_PENELITIAN_KELOMPOK_LAYOUT,
                 'ethical_clearance' => (bool) $application->getAttribute('ethical_clearance'),
                 'anggota' => array_map(fn (array $member) => [
                     'nim' => $this->renderText($member['nim'] ?? null),

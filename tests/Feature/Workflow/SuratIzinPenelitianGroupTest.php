@@ -224,6 +224,25 @@ class SuratIzinPenelitianGroupTest extends TestCase
         $this->assertSame(1, substr_count($text, 'Rumah Sakit Akademik Universitas Gadjah Mada'));
     }
 
+    public function test_group_letter_uses_the_compact_layout(): void
+    {
+        [$application] = $this->groupApplication();
+        $path = $this->generate($application, LetterDocumentArtifact::PHASE_TENDIK_REVIEW);
+        $xml = $this->zipEntry(Storage::disk('local')->path($path), 'word/document.xml');
+
+        $this->assertStringContainsString('<w:sz w:val="22"/>', $xml);
+        $this->assertStringNotContainsString('<w:sz w:val="24"/>', $xml);
+        // Spacer lines above "Kepada" and "a.n." lose their extra space, text keeps its own.
+        $this->assertStringNotContainsString('w:before="140"', $xml);
+        $this->assertStringContainsString('w:before="184"', $xml);
+
+        $application->update(['jenis_pengajuan' => 'individu', 'data_dibutuhkan' => 'data beban']);
+        $path = $this->generate($application, LetterDocumentArtifact::PHASE_TENDIK_REVIEW);
+        $xml = $this->zipEntry(Storage::disk('local')->path($path), 'word/document.xml');
+        $this->assertStringContainsString('<w:sz w:val="24"/>', $xml);
+        $this->assertStringContainsString('w:before="140"', $xml);
+    }
+
     public function test_missing_group_template_or_judul_fails_clearly(): void
     {
         [$application] = $this->groupApplication();

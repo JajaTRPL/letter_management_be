@@ -153,6 +153,29 @@ class FloatingImageTemplateProcessor extends TemplateProcessor
     }
 
     /**
+     * Makes the letter body more compact so it needs less height: body text
+     * of $fromHalfPoints becomes $toHalfPoints, and empty spacer lines lose
+     * the extra space above them (the empty line itself stays). Only the
+     * document body changes, not the letterhead or the page footer.
+     */
+    public function compactBody(int $fromHalfPoints, int $toHalfPoints): void
+    {
+        $this->tempDocumentMainPart = (string) preg_replace(
+            '/(<w:sz(?:Cs)? w:val=")' . $fromHalfPoints . '("\s*\/>)/',
+            '${1}' . $toHalfPoints . '${2}',
+            $this->tempDocumentMainPart,
+        );
+
+        $this->tempDocumentMainPart = (string) preg_replace_callback(
+            '/<w:p[ >].*?<\/w:p>/s',
+            fn (array $match): string => $this->isBlankParagraph($match[0])
+                ? (string) preg_replace('/(<w:spacing\b[^>]*\bw:before=")\d+(")/', '${1}0${2}', $match[0])
+                : $match[0],
+            $this->tempDocumentMainPart,
+        );
+    }
+
+    /**
      * Replaces the run of body paragraphs from the one holding $startSearch
      * through the first following one holding $endSearch with $xml (for
      * example a generated table). Used to swap the single-student

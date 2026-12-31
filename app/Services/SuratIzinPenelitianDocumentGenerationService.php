@@ -31,6 +31,21 @@ class SuratIzinPenelitianDocumentGenerationService
         'ratio' => true,
     ];
 
+    /**
+     * Group letters are set more compactly (11pt body, smaller TTD) so a
+     * small group fits on one A4 page. When changing this, also change
+     * LetterDocumentSourceHashService::SURAT_IZIN_PENELITIAN_KELOMPOK_LAYOUT.
+     */
+    private const KELOMPOK_KADEP_TTD_IMAGE_DIMENSIONS = [
+        'width' => 200,
+        'height' => 80,
+        'ratio' => true,
+    ];
+
+    private const TEMPLATE_FONT_SIZE = 24; // half-points
+
+    private const KELOMPOK_FONT_SIZE = 22; // half-points
+
     private const PARAF_PLACEHOLDERS = [
         'paraf_penelitian',
     ];
@@ -96,6 +111,9 @@ class SuratIzinPenelitianDocumentGenerationService
                 $this->mapGroupPlaceholders($templateProcessor, $payload);
             }
             $this->mapTextPlaceholders($templateProcessor, $payload, $phaseFlags);
+            if ($renderApplication->isKelompok()) {
+                $templateProcessor->compactBody(self::TEMPLATE_FONT_SIZE, self::KELOMPOK_FONT_SIZE);
+            }
             $this->mapImagePlaceholders($templateProcessor, $renderApplication, $phaseFlags, $overrides);
 
             $directory = 'letter-document-artifacts/'
@@ -298,7 +316,9 @@ class SuratIzinPenelitianDocumentGenerationService
             if ($phaseFlags[$flag]) {
                 $templateProcessor->setSignatureImageValue($placeholder, array_merge([
                     'path' => $signaturePath,
-                ], self::KADEP_TTD_IMAGE_DIMENSIONS));
+                ], $application->isKelompok()
+                    ? self::KELOMPOK_KADEP_TTD_IMAGE_DIMENSIONS
+                    : self::KADEP_TTD_IMAGE_DIMENSIONS));
             } else {
                 $templateProcessor->setValue($placeholder, '');
             }
